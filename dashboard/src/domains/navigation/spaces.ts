@@ -18,6 +18,7 @@ export const administration = {
   title: 'Administration Epolia',
   icon: IconAdmin,
 }
+export const adminLoginPath = administration.path + '/connexion'
 export const spaces: IAdminSpace[] = [home, project, marketing, administration]
 
 export const sections = {
@@ -31,6 +32,11 @@ export const sections = {
   services: {
     path: administration.path + '/prestations',
     title: 'Mettre à jour les prestations',
+    space: administration,
+  },
+  suggestions: {
+    path: administration.path + '/demandes-prestations',
+    title: 'Demandes de prestations',
     space: administration,
   },
 }
