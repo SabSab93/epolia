@@ -74,3 +74,30 @@
     outline-offset: 3px;
   }
 }
+@layer components {
+  .admin-action {
+    @apply min-h-epolia-2xl max-w-full rounded-epolia border border-epolia-primary bg-epolia-surface px-epolia-sm py-epolia-xs text-left font-semibold text-epolia-primary;
+  }
+  .admin-action:hover,
+  .admin-action[aria-pressed='true'] {
+    @apply bg-epolia-secondary-hover;
+  }
+  .admin-action[aria-pressed='true'] {
+    @apply underline;
+  }
+  .admin-action.admin-action-primary {
+    @apply bg-epolia-primary text-epolia-primary-text;
+  }
+  .admin-action.admin-action-primary:enabled:hover {
+    @apply bg-epolia-primary-hover;
+  }
+  .admin-action:disabled {
+    @apply border-epolia-border bg-epolia-canvas text-epolia-text-secondary;
+  }
+  .admin-field {
+    @apply min-h-epolia-2xl w-full min-w-0 rounded-epolia border border-epolia-text-secondary bg-epolia-surface px-epolia-sm py-epolia-xs font-normal;
+  }
+  .admin-error {
+    @apply rounded-epolia bg-epolia-apricot p-epolia-md text-epolia-text;
+  }
+}

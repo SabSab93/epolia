@@ -42,11 +42,7 @@
           />
         </DashboardSection>
         <DashboardSection :title="administration.title">
-          <QuickAccessCard
-            :label="sections.services.title"
-            :to="sections.services.path"
-            :icon="IconCatalog"
-          />
+          <AdministrationLinks />
         </DashboardSection>
       </div>
     </section>
@@ -57,8 +53,8 @@
 import IconSprint from '~icons/material-symbols/calendar-view-week-outline'
 import IconDelivery from '~icons/material-symbols/deployed-code-outline'
 import IconCalendar from '~icons/material-symbols/edit-calendar-outline'
-import IconCatalog from '~icons/material-symbols/category-outline'
 import { administration, marketing, project, sections } from '@/domains/navigation/spaces'
+import AdministrationLinks from '@/domains/navigation/components/AdministrationLinks.vue'
 import { sprint, deliverables } from '@/domains/dashboard/demo'
 import SprintOverview from '@/domains/dashboard/components/SprintOverview.vue'
 import DeliverableCard from '@/domains/dashboard/components/DeliverableCard.vue'
