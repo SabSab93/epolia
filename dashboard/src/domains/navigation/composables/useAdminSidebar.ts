@@ -1,4 +1,4 @@
-import { nextTick, ref, useTemplateRef, watch } from 'vue'
+import { ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 export function useAdminSidebar() {
@@ -13,13 +13,10 @@ export function useAdminSidebar() {
     }
   }
 
-  // Même un retour navigateur ferme le menu et annonce le nouveau contenu par le focus.
   watch(
     () => route.path,
-    async () => {
+    () => {
       expanded.value = false
-      await nextTick()
-      document.getElementById('contenu')?.focus()
     },
   )
 

@@ -1,12 +1,12 @@
 <template>
-  <div class="grid justify-items-start gap-epolia-lg">
+  <div class="grid grid-cols-1 justify-items-start gap-epolia-lg">
     <RouterLink
       to="/"
       class="inline-flex min-h-epolia-2xl items-center gap-epolia-xs rounded-epolia text-epolia-body-small font-semibold text-epolia-primary hover:underline"
     >
       <BaseIcon :icon="IconBack" :size="20" />Retour à l’accueil
     </RouterLink>
-    <BaseTitle level="h1">{{ title }}</BaseTitle>
+    <BaseTitle level="h1" class="min-w-0 max-w-full">{{ title }}</BaseTitle>
     <BaseCard class="w-full">
       <div class="flex flex-wrap items-center gap-epolia-md py-epolia-lg">
         <span class="rounded-epolia bg-epolia-secondary-hover p-epolia-sm text-epolia-primary"

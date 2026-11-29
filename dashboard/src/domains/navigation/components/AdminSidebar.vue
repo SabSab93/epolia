@@ -79,4 +79,9 @@ const { route, expanded, toggle, closeMenu } = useAdminSidebar()
   background: var(--color-epolia-page);
   color: var(--color-epolia-primary-active);
 }
+@media (forced-colors: active) {
+  .space-link[aria-current] {
+    text-decoration: underline;
+  }
+}
 </style>

@@ -22,7 +22,25 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
     })),
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ]
-  const router = createRouter({ history, routes, scrollBehavior: () => ({ top: 0 }) })
+  const router = createRouter({
+    history,
+    routes,
+    scrollBehavior(to, from, savedPosition) {
+      const main = document.getElementById('contenu')
+      if (main && from.matched.length && to.path !== from.path) {
+        // Sur Précédent depuis une rubrique, le clavier retrouve le raccourci de l’accueil.
+        const previousCard =
+          savedPosition && to.path === home.path
+            ? Array.from(main.querySelectorAll('a')).find(
+                (link) => link.getAttribute('href') === from.fullPath,
+              )
+            : undefined
+        const focusTarget = previousCard ?? main
+        focusTarget.focus({ preventScroll: true })
+      }
+      return savedPosition ?? { top: 0 }
+    },
+  })
   router.afterEach((to) => {
     document.title = `${to.meta.title} · Epolia Admin`
   })

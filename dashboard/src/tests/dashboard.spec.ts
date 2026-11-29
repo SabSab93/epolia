@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { createMemoryHistory } from 'vue-router'
+import { createMemoryHistory, createWebHistory } from 'vue-router'
 import App from '@/App.vue'
 import DeliverableCard from '@/domains/dashboard/components/DeliverableCard.vue'
 import { createAdminRouter } from '@/router'
@@ -12,9 +12,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function openPage(path = '/') {
+async function openPage(path = '/', history = createMemoryHistory()) {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  const router = createAdminRouter(createMemoryHistory())
+  const router = createAdminRouter(history)
   await router.push(path)
   await router.isReady()
   app = mount(App, { attachTo: document.body, global: { plugins: [router] } })
@@ -75,6 +75,24 @@ describe('Accueil de démonstration', () => {
     await flushPromises()
     expect(page.get('h1').text()).toBe('Tableau de bord')
   })
+  it('retrouve la carte et la position de lecture après Précédent', async () => {
+    const { page, router } = await openPage('/', createWebHistory())
+    const selector = 'main a[href="/administration/prestations"]'
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(982)
+    const card = page.get<HTMLAnchorElement>(selector)
+    card.element.focus()
+    await card.trigger('click')
+    await flushPromises()
+    expect(page.get('h1').text()).toBe('Mettre à jour les prestations')
+
+    router.back()
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toBe('/')
+      expect(document.activeElement).toBe(page.get(selector).element)
+      expect(window.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 982 })
+    })
+  })
+
   it('referme le menu au clavier et après la navigation', async () => {
     const { page } = await openPage()
     const button = page.get('button[aria-controls="navigation"]')
