@@ -1,0 +1,36 @@
+import type { Component } from 'vue'
+import IconHome from '~icons/material-symbols/space-dashboard-outline'
+import IconProject from '~icons/material-symbols/view-kanban-outline'
+import IconMarketing from '~icons/material-symbols/campaign-outline'
+import IconAdmin from '~icons/material-symbols/tune'
+
+export interface IAdminSpace {
+  path: string
+  title: string
+  icon: Component
+}
+
+export const home = { path: '/', title: 'Accueil', icon: IconHome }
+export const project = { path: '/gestion-de-projet', title: 'Gestion de projet', icon: IconProject }
+export const marketing = { path: '/marketing', title: 'Marketing', icon: IconMarketing }
+export const administration = {
+  path: '/administration',
+  title: 'Administration Epolia',
+  icon: IconAdmin,
+}
+export const spaces: IAdminSpace[] = [home, project, marketing, administration]
+
+export const sections = {
+  sprints: { path: project.path + '/sprints', title: 'Suivi des sprints', space: project },
+  deliveries: { path: project.path + '/livraisons', title: 'Livraisons dev', space: project },
+  campaigns: {
+    path: marketing.path + '/livrables',
+    title: 'Livrables marketing',
+    space: marketing,
+  },
+  services: {
+    path: administration.path + '/prestations',
+    title: 'Mettre à jour les prestations',
+    space: administration,
+  },
+}
