@@ -1,0 +1,76 @@
+@import 'tailwindcss';
+@import '@/assets/typography.css';
+
+@theme {
+  --spacing-epolia-2xs: 0.25rem;
+  --spacing-epolia-xs: 0.5rem;
+  --spacing-epolia-sm: 0.75rem;
+  --spacing-epolia-md: 1rem;
+  --spacing-epolia-lg: 1.5rem;
+  --spacing-epolia-xl: 2rem;
+  --spacing-epolia-2xl: 3rem;
+  --radius-epolia: 0.5rem;
+  --color-epolia-page: #ffffff;
+  --color-epolia-surface: var(--color-epolia-page);
+  --color-epolia-text: #2a2a25;
+  --color-epolia-text-secondary: #475569;
+  --color-epolia-primary: #5c6b25;
+  --color-epolia-primary-hover: #4d5a1f;
+  --color-epolia-primary-active: #414c1a;
+  --color-epolia-primary-text: var(--color-epolia-page);
+  --color-epolia-secondary-hover: color-mix(
+    in srgb,
+    var(--color-epolia-primary) 8%,
+    var(--color-epolia-page)
+  );
+  --color-epolia-secondary-active: color-mix(
+    in srgb,
+    var(--color-epolia-primary) 12%,
+    var(--color-epolia-page)
+  );
+  --color-epolia-accent: #e37744;
+  --color-epolia-focus: var(--color-epolia-text);
+  --color-epolia-border: color-mix(
+    in srgb,
+    var(--color-epolia-primary) 17%,
+    var(--color-epolia-page)
+  );
+  --color-epolia-canvas: color-mix(
+    in srgb,
+    var(--color-epolia-primary) 3%,
+    var(--color-epolia-page)
+  );
+  --color-epolia-rail: color-mix(
+    in srgb,
+    var(--color-epolia-primary) 40%,
+    var(--color-epolia-text)
+  );
+  --color-epolia-rail-hover: color-mix(
+    in srgb,
+    var(--color-epolia-rail) 85%,
+    var(--color-epolia-page)
+  );
+  --color-epolia-apricot: color-mix(
+    in srgb,
+    var(--color-epolia-accent) 18%,
+    var(--color-epolia-page)
+  );
+}
+@theme inline {
+  --font-sans: var(--font-epolia-body);
+}
+@layer base {
+  html {
+    color: var(--color-epolia-text);
+    background: var(--color-epolia-canvas);
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-epolia-body);
+    line-height: var(--text-epolia-body--line-height);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-epolia-focus);
+    outline-offset: 3px;
+  }
+}

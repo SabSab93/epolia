@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createMemoryHistory } from 'vue-router'
+import App from '@/App.vue'
+import DeliverableCard from '@/domains/dashboard/components/DeliverableCard.vue'
+import { createAdminRouter } from '@/router'
+
+let app: VueWrapper | undefined
+afterEach(() => {
+  app?.unmount()
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+})
+
+async function openPage(path = '/') {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const router = createAdminRouter(createMemoryHistory())
+  await router.push(path)
+  await router.isReady()
+  app = mount(App, { attachTo: document.body, global: { plugins: [router] } })
+  return { page: app, router }
+}
+
+describe('Accueil de démonstration', () => {
+  it('distingue le sprint affiché, l’engagement d’origine et une échéance inconnue', async () => {
+    const { page } = await openPage()
+    expect(page.get('h1').text()).toBe('Tableau de bord')
+    expect(page.text()).toContain('Données de démonstration')
+    expect(page.get('#sprint-title').text()).toContain('Sprint 03')
+    expect(
+      page.findAll('dl').map((list) => [list.get('dt').text(), list.get('dd').text()]),
+    ).toEqual([
+      ['Sprint d’engagement', 'Sprint 02'],
+      ['Échéance', 'Indisponible'],
+    ])
+    expect(
+      page.findAll('main a[href^="https:"]').map((link) => [link.text(), link.attributes('href')]),
+    ).toEqual([
+      ['GitHub · Epolia #3', 'https://github.com/SabSab93/epolia/issues/3'],
+      ['GitHub · Epolia #8', 'https://github.com/SabSab93/epolia/issues/8'],
+      ['YouTrack · EPO-377', 'https://epolia.youtrack.cloud/issue/EPO-377'],
+    ])
+  })
+
+  it('rend les champs manquants lisibles et omet le lien quand la source manque', () => {
+    const card = mount(DeliverableCard, {
+      props: {
+        item: { domain: 'Développement', title: 'Exemple', status: null, source: null },
+      },
+    })
+    expect(card.get('dd').text()).toBe('Indisponible')
+    expect(card.text()).toContain('Source · Indisponible')
+    expect(card.find('a').exists()).toBe(false)
+    card.unmount()
+  })
+
+  it.each([
+    ['Suivi des sprints', '/gestion-de-projet/sprints', 'Gestion de projet'],
+    ['Livraisons dev', '/gestion-de-projet/livraisons', 'Gestion de projet'],
+    ['Livrables marketing', '/marketing/livrables', 'Marketing'],
+    ['Mettre à jour les prestations', '/administration/prestations', 'Administration Epolia'],
+  ])('ouvre la rubrique %s et conserve son espace actif', async (label, path, space) => {
+    const { page, router } = await openPage()
+    const link = page.get(`main a[href="${path}"]`)
+    expect(link.text()).toBe(label)
+    await link.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe(path)
+    expect(page.get('h1').text()).toBe(label)
+    expect(document.title).toBe(`${label} · Epolia Admin`)
+    expect(page.get('main').text()).toContain('En cours de construction')
+    expect(page.get('nav a[aria-current="location"]').text()).toBe(space)
+    expect(document.activeElement).toBe(page.get('main').element)
+    await page.get('main a[href="/"]').trigger('click')
+    await flushPromises()
+    expect(page.get('h1').text()).toBe('Tableau de bord')
+  })
+  it('referme le menu au clavier et après la navigation', async () => {
+    const { page } = await openPage()
+    const button = page.get('button[aria-controls="navigation"]')
+    await button.trigger('click')
+    expect(button.attributes('aria-expanded')).toBe('true')
+    await page.get('nav a').trigger('keydown', { key: 'Escape' })
+    expect(button.attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button.element)
+    await button.trigger('click')
+    await page.get('nav a[href="/marketing"]').trigger('click')
+    await flushPromises()
+    expect(button.attributes('aria-expanded')).toBe('false')
+    expect(page.get('h1').text()).toBe('Marketing')
+  })
+})

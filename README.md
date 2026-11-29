@@ -2,7 +2,17 @@
 
 Repository transversal de pilotage du projet **Epolia**.
 
-Ce repository ne contient pas le code applicatif du backend, du frontend ou de la documentation technique. Il sert de point central pour le **pilotage projet**, l'agrégation des données GitHub et le futur **dashboard de suivi des sprints**.
+Ce repository ne contient pas le code applicatif du backend, du frontend ou de la documentation technique. Il sert de point central pour le **pilotage projet**, le **dashboard de suivi des sprints** et la future agrégation des données GitHub.
+
+## Epolia Admin
+
+Le [tableau de bord local](dashboard/README.md) affiche un sprint et des livrables de démonstration. Pour le démarrer depuis la racine du dépôt :
+
+```sh
+cd dashboard
+npm ci
+npm run dev
+```
 
 ## Repositories du projet
 
