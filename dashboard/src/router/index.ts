@@ -27,6 +27,16 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       props: { session },
       meta: { title: sections.suggestions.title, space: administration.path, requiresAdmin: true },
     },
+    {
+      path: sections.studentVerifications.path,
+      component: () => import('@/domains/verifications/views/StudentVerifications.vue'),
+      props: { session },
+      meta: {
+        title: sections.studentVerifications.title,
+        space: administration.path,
+        requiresAdmin: true,
+      },
+    },
     ...spaces
       .filter((space) => space !== home && space !== administration)
       .map((space) => ({
@@ -36,7 +46,9 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
         meta: { title: space.title, space: space.path },
       })),
     ...Object.values(sections)
-      .filter((section) => section !== sections.suggestions)
+      .filter(
+        (section) => section !== sections.suggestions && section !== sections.studentVerifications,
+      )
       .map((section) => ({
         path: section.path,
         component: UnderConstruction,
