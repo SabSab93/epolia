@@ -29,6 +29,11 @@ export const sections = {
     title: 'Livrables marketing',
     space: marketing,
   },
+  studentVerifications: {
+    path: administration.path + '/justificatifs-etudiants',
+    title: 'Justificatifs étudiants',
+    space: administration,
+  },
   services: {
     path: administration.path + '/prestations',
     title: 'Mettre à jour les prestations',
