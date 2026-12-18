@@ -66,7 +66,7 @@ export async function fetchStudentDocument(token: string, signal: AbortSignal, i
   )
   const name = response.headers
     .get('Content-Disposition')
-    ?.match(/^attachment;\s*filename="(justificatif\.(?:pdf|jpg|png))"$/i)?.[1]
+    ?.match(/^attachment;\s*filename=("?)(justificatif\.(?:pdf|jpg|png))\1$/i)?.[2]
   if (!name || response.headers.get('Content-Type') !== 'application/octet-stream') {
     throw new Error('Justificatif invalide')
   }

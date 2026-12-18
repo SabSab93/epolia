@@ -14,6 +14,13 @@ import type {
 } from '@/domains/verifications/models/studentVerification.dto'
 import { ApiError } from '@/shared/api/apiClient'
 
+const reviewConflicts: Readonly<Record<string, string>> = {
+  STUDENT_VERIFICATION_ALREADY_REVIEWED:
+    'Ce dossier a déjà été traité. Votre décision n’a pas été enregistrée.',
+  STUDENT_DOCUMENT_SCAN_NOT_CLEAN: 'Le résultat antivirus ne permet plus d’approuver ce dossier.',
+  STUDENT_VERIFICATION_REVIEW_EXPIRED: 'Le délai d’examen est terminé.',
+}
+
 export const rejectionReasonLimit = 500
 const dateFormat = new Intl.DateTimeFormat('fr-FR', {
   dateStyle: 'medium',
@@ -29,11 +36,7 @@ export function studentName({ firstName, lastName }: IStudentVerificationDto) {
 }
 
 function isReviewable(item: IStudentVerificationDto) {
-  return (
-    item.status === 'PENDING' &&
-    item.scanStatus === 'CLEAN' &&
-    item.validFrom !== null
-  )
+  return item.status === 'PENDING' && item.scanStatus === 'CLEAN' && item.validFrom !== null
 }
 
 type DocumentActionTypes = 'download' | 'review'
@@ -311,11 +314,8 @@ export function useStudentVerifications(session: AdminSessionTypes) {
         }
         if ([404, 409].includes(error.status)) {
           const message =
-            error.code === 'STUDENT_DOCUMENT_SCAN_NOT_CLEAN'
-              ? 'Le résultat antivirus ne permet plus d’approuver ce dossier.'
-              : error.code === 'STUDENT_VERIFICATION_REVIEW_EXPIRED'
-                ? 'Le délai d’examen est terminé.'
-                : 'Le dossier a changé et la décision n’a pas été enregistrée.'
+            reviewConflicts[error.code ?? ''] ??
+            'Le dossier a changé et la décision n’a pas été enregistrée.'
           showUnavailable(item.id, message)
           return
         }
