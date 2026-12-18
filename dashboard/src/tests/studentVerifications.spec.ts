@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory } from 'vue-router'
+import { fetchStudentDocument } from '@/domains/verifications/api/studentVerificationApi'
 import App from '@/App.vue'
 import { createAdminRouter } from '@/router'
 import type { IStudentVerificationDto } from '@/domains/verifications/models/studentVerification.dto'
@@ -75,6 +76,43 @@ async function openDetail(page: VueWrapper) {
 function button(page: VueWrapper, name: string) {
   return page.findAll('button').find((control) => control.text() === name)
 }
+
+describe('Private document downloads', () => {
+  const binary = 'application/octet-stream'
+
+  function download(disposition: string, type = binary) {
+    mockApi(
+      () =>
+        new Response('fixture', {
+          headers: {
+            'Content-Disposition': disposition,
+            'Content-Type': type,
+          },
+        }),
+    )
+    return fetchStudentDocument('test', new AbortController().signal, clean.id)
+  }
+
+  it.each(['pdf', 'jpg', 'png'])(
+    'accepts a safe unquoted %s attachment from Express',
+    async (extension) => {
+      const name = 'justificatif.' + extension
+      await expect(download('attachment; filename=' + name)).resolves.toMatchObject({ name })
+    },
+  )
+
+  it.each([
+    ['inline; filename=justificatif.pdf', binary],
+    ['attachment; filename=../justificatif.pdf', binary],
+    ['attachment; filename="justificatif.pdf', binary],
+    ['attachment; filename=justificatif.png"', binary],
+    ['attachment; filename=justificatif.jpg.exe', binary],
+    ['attachment; filename=justificatif.pdf; filename=other.pdf', binary],
+    ['attachment; filename=justificatif.pdf', 'text/html'],
+  ])('rejects invalid %s or %s', async (disposition, type) => {
+    await expect(download(disposition, type)).rejects.toThrow('Justificatif invalide')
+  })
+})
 
 describe('Dossiers étudiants à traiter', () => {
   it('protège la file avec la connexion administrateur', async () => {
@@ -256,6 +294,12 @@ describe('Dossiers étudiants à traiter', () => {
 
   it.each([
     ['/document', 404, 'STUDENT_VERIFICATION_NOT_FOUND', 'pièce n’est plus téléchargeable'],
+    [
+      '/review',
+      409,
+      'STUDENT_VERIFICATION_ALREADY_REVIEWED',
+      'Ce dossier a déjà été traité. Votre décision n’a pas été enregistrée.',
+    ],
     ['/review', 409, 'STUDENT_DOCUMENT_SCAN_NOT_CLEAN', 'résultat antivirus ne permet plus'],
     ['/review', 409, 'STUDENT_VERIFICATION_REVIEW_EXPIRED', 'Le délai d’examen est terminé.'],
   ])(
