@@ -2,8 +2,16 @@ import { createRouter, createWebHistory, type RouterHistory, type RouteRecordRaw
 import { createAdminSession } from '@/domains/auth/adminSession'
 import DashboardHome from '@/domains/dashboard/views/DashboardHome.vue'
 import AdministrationHome from '@/domains/navigation/views/AdministrationHome.vue'
+import MarketingHome from '@/domains/marketing/views/MarketingHome.vue'
 import UnderConstruction from '@/domains/navigation/views/UnderConstruction.vue'
-import { administration, adminLoginPath, home, sections, spaces } from '@/domains/navigation/spaces'
+import {
+  administration,
+  adminLoginPath,
+  home,
+  marketing,
+  sections,
+  spaces,
+} from '@/domains/navigation/spaces'
 
 export function createAdminRouter(history: RouterHistory = createWebHistory()) {
   const session = createAdminSession()
@@ -37,8 +45,13 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
         requiresAdmin: true,
       },
     },
+    {
+      path: marketing.path,
+      component: MarketingHome,
+      meta: { title: marketing.title, space: marketing.path },
+    },
     ...spaces
-      .filter((space) => space !== home && space !== administration)
+      .filter((space) => space !== home && space !== marketing && space !== administration)
       .map((space) => ({
         path: space.path,
         component: UnderConstruction,
