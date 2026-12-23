@@ -31,7 +31,7 @@ npm run build-storybook
 
 ## Simuler la livraison du tableau de bord
 
-Une fois le workflow intégré, pousser un tag sur un commit déjà présent sur une branche. Pour la version `0.1.0` du tableau de bord, utiliser `dev-v0.1.0-rc0` en DEV, `pp-v0.1.0-rc0` en PP ou `v0.1.0` pour simuler la PROD. Le tag stable doit viser le dernier commit de `main` ou de `release/v0.1.0`.
+Consulter le [guide des déploiements et des rollbacks](../DEPLOIEMENTS.md) avant de pousser un tag. Pour la version `0.1.0` du tableau de bord, utiliser `dev-v0.1.0-rc0` en DEV, `pp-v0.1.0-rc0` en PP ou `v0.1.0` pour simuler la PROD. Le tag stable doit viser le dernier commit de `main` ou de `release/v0.1.0`.
 
 **Admin release (simulation)** contrôle le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. En DEV et PP, Apply est automatique. L’image du tableau de bord reste sur la machine de test. Le serveur Admin et ses migrations ne sont pas encore inclus.
 
