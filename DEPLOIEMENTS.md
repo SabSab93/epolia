@@ -77,7 +77,15 @@ Dans le ticket GitHub, noter date, dépôt, cible, lien Actions, tag, commit, id
 | --- | --- |
 | Front | Recharger le site, passer la protection Vercel en PP. Lire la version sous la déconnexion ou dans `meta[name="application-version"]`. Rapprocher le déploiement Vercel du commit et du journal `[web]` pour distinguer deux essais de même version. Ouvrir la liste puis une fiche. |
 | Back | Relever chez l’hébergeur le commit actif et, si disponible, l’empreinte de l’image. Comparer au résumé Actions. `GET /api/health` vérifie la disponibilité uniquement. Tester `/api/student-profiles` depuis DEV et PP, l’origine CORS de chaque site et `/api/auth/me` avec un compte fictif. |
-| Admin | Relever le commit du tableau de bord et son image dans Actions. Le serveur Admin reste simulé. Tester la file des justificatifs avec un compte fictif. Si l’API change pendant la recette, recommencer la recette PP des interfaces concernées. |
+| Admin | Dans **Execute Plan**, relever le commit commun et les deux images. Dans **Execute Apply**, vérifier les lignes `Admin dashboard`, `Admin server` et `Delivered`. Les hébergeurs et l’API métier restent simulés. Pour la connexion, suivre le [guide local](docs/serveur-admin.md). |
+
+### Livrer une version Admin
+
+- **DEV** — pour `dev-v0.1.0-rc0`, les deux images utilisent la version de `dashboard/package.json` et le même commit. Le contrôle qualité vérifie les migrations de `server/prisma/migrations` dans une base jetable. Aucune migration ne touche une base partagée. Les images restent sur le runner.
+- **PP** — après une DEV réussie, reprendre exactement son commit et son numéro de candidat, ici `pp-v0.1.0-rc0`. La PP reconstruit uniquement le tableau de bord. Elle vérifie deux fois la livraison DEV du serveur et les données de test de l’API. Une nouvelle livraison, un rollback DEV plus récent ou une différence entre le plan et la confirmation bloque la PP. Vérifier la dernière DEV avant de reprendre la recette.
+- **PROD simulée** — vérifier les deux images et les migrations avant de confirmer manuellement. La version `v0.1.0` sert d’exemple. Une version dont les besoins API sont inconnus reste bloquée.
+
+Le fichier [simulated-api.json](scripts/simulated-api.json) reprend les données fictives de compatibilité du [Back](https://github.com/SabSab93/epolia-back/blob/main/tests/ci/fixtures/api-deployments.json). Vérifier ensemble les deux listes de besoins à chaque nouvelle version. Ce contrôle ne mesure pas l’état de Render. Avant une ouverture réelle, il restera à lire les versions effectivement servies et à conserver les images hors du runner.
 
 ## Préparer le rollback
 
@@ -87,7 +95,9 @@ Ouvrir **Actions → Rollback** dans le dépôt concerné, même si le tag stabl
 
 Il faut des droits d’écriture et deux versions vérifiables de la même cible, avec des commits distincts. Actions détermine la version active et la précédente à partir des livraisons réussies. Chercher les étapes `Delivered` dans **Execute Apply**. Un tag seul ne suffit pas. La version précédente doit être un ancêtre de la version active.
 
-1. Choisir le dépôt concerné. En PP, revenir uniquement sur l’interface en cause. Si plusieurs composants doivent revenir, rétablir les clients compatibles avant le serveur. Le Back `test` affecte DEV **et** PP, tout comme le ferait le futur serveur Admin partagé.
+**Pour l’Admin**, la preuve `Delivered` contient une empreinte commune des deux images et des migrations en DEV et PROD. Le contrôle **Check Admin migrations** bloque le retour si les historiques de migrations diffèrent ou manquent. Dans ce cas, conserver les données et préparer une correction compatible. En PP, seule l’image du tableau de bord est concernée. Comparer les lignes des deux livraisons avant confirmation.
+
+1. Choisir le dépôt concerné. En PP, revenir uniquement sur l’interface en cause. Si plusieurs composants doivent revenir, rétablir les clients compatibles avant le serveur. Le Back `test` affecte DEV **et** PP, comme le serveur Admin partagé en simulation.
 2. Si vous préférez passer par la PR de release active, copier l’identifiant de livraison du commentaire **Rollback** avant d’ouvrir son lien. Le clic seul ne lance rien. Dans **Run workflow**, sélectionner la branche `main` et choisir le parcours.
    - **PROD simulée depuis Actions, avec ou sans PR** — choisir `prod`. Laisser **Delivery ID** et **Confirmation** vides. Aucun tag à saisir ni à créer.
    - **PROD simulée depuis le raccourci d’une PR** — choisir `prod`, coller l’identifiant de livraison dans **Delivery ID** et laisser **Confirmation** vide. Ne pas saisir le numéro de PR.
@@ -158,6 +168,6 @@ Versions observées **en simulation** le 23 décembre 2026. Chaque scénario par
 ## Avant toute activation réelle
 
 - Valider le budget, l’hébergement, les accès et les approbateurs. Relier l’inventaire aux versions effectivement servies, conserver des artefacts récupérables et vérifier les sauvegardes et la restauration isolée. Tester sur une release autorisée le commentaire, son retrait et la confirmation. La compatibilité actuelle repose sur des données fictives.
-- Préparer le [serveur et le schéma Admin](https://github.com/SabSab93/epolia/issues/32), puis [tester la continuité des accès internes](https://github.com/SabSab93/epolia/issues/31) sans transférer automatiquement de droits. Valider les configurations et les parcours PROD avant ouverture.
+- Raccorder l’hébergement du [serveur Admin](https://github.com/SabSab93/epolia/issues/32), puis [tester la continuité des accès internes](https://github.com/SabSab93/epolia/issues/31) sans transférer automatiquement de droits. Valider les configurations et les parcours PROD avant ouverture.
 - Laisser GA4 et la collecte UTM désactivés. Avant toute collecte, valider les objectifs, les paramètres autorisés (`utm_source`, `utm_medium`, `utm_campaign`), l’absence de données personnelles dans les liens, l’information et les choix de consentement, les accès et la conservation. Séparer les essais des mesures réelles.
 - Garder les preuves techniques dans GitHub et la [documentation CI/CD](https://github.com/SabSab93/epolia-doc/issues/4). Préparer séparément les notes publiques des stores avec les changements visibles par les utilisateurs, sans identifiants internes, secrets ni journaux.

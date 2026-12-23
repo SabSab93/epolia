@@ -27,8 +27,31 @@ permissions:
   pull-requests: write
 
 jobs:
+  schema:
+    name: Check Admin migrations
+    if: github.event_name == 'workflow_dispatch' && inputs.target != 'pp'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require identical Admin migrations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+        run: node scripts/check-admin-rollback.mjs
+
   rollback:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    needs: schema
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'workflow_dispatch' && (inputs.target == 'pp' || needs.schema.result == 'success')) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
     uses: SabSab93/epolia-back/.github/workflows/rollback.yml@bb152d739db985c3b8ddb9226c9aca06c2577a45
     with:
       revision: bb152d739db985c3b8ddb9226c9aca06c2577a45
