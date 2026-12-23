@@ -9,7 +9,7 @@ const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
   res.sendStatus(status);
 };
 
-export function createApp(db?: PrismaClient) {
+export function createApp(db?: PrismaClient, key?: Buffer) {
   const app = express();
   app.use(helmet());
   app.use((_req, res, next) => {
@@ -22,8 +22,10 @@ export function createApp(db?: PrismaClient) {
 
   // Register each allowed operation explicitly. Never forward arbitrary paths.
   if (db) {
+    if (!key || key.length !== 32)
+      throw new Error('Admin second factor key required');
     app.use(express.json({ limit: '8kb' }));
-    app.use('/api/admin', authRouter(db));
+    app.use('/api/admin', authRouter(db, key));
   }
   app.use((_req, res) => {
     res.status(404).json({ code: 'NOT_FOUND' });
