@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import { argv, env } from "node:process";
-import { sharedServer } from "./admin-history.mjs";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
@@ -19,7 +18,7 @@ assert(
 const tag = event.ref.slice("refs/tags/".length);
 const number = "(?:0|[1-9][0-9]*)";
 const match = new RegExp(
-  `^(?:(dev|pp)-)?v(${number}\\.${number}\\.${number})(?:-rc(${number}))?$`,
+  `^(?:(dev)-)?v(${number}\\.${number}\\.${number})(?:-rc(${number}))?$`,
 ).exec(tag);
 assert(
   match && Boolean(match[1]) === (match[3] !== undefined),
@@ -79,13 +78,8 @@ if (step === "identify") {
       /^sha256:[a-f0-9]{64}$/.test(env.BUILD_IMAGE),
     "Unverified build",
   );
-  const server =
-    target === "pp" ? sharedServer(tag, commit) : { image: env.SERVER_IMAGE };
-  assert(/^sha256:[a-f0-9]{64}$/.test(server.image), "Unverified Admin server");
-  assert(
-    target !== "pp" || !env.SERVER_IMAGE,
-    "PP cannot replace the shared server",
-  );
+  const server = env.SERVER_IMAGE;
+  assert(/^sha256:[a-f0-9]{64}$/.test(server), "Unverified Admin server");
   const migrations = git("rev-parse", commit + ":server/prisma/migrations");
   const inventory = JSON.parse(
     readFileSync("scripts/simulated-api.json", "utf8"),
@@ -128,28 +122,20 @@ if (step === "identify") {
     );
     // The shared rollback workflow accepts one digest per delivery.
     const receipt =
-      target === "pp"
-        ? plan.image
-        : "sha256:" +
-          createHash("sha256")
-            .update(JSON.stringify([plan.image, server.image, migrations]))
-            .digest("hex");
-    appendFileSync(
-      env.GITHUB_OUTPUT,
-      `server=${server.image}\nreceipt=${receipt}\n`,
-    );
+      "sha256:" +
+      createHash("sha256")
+        .update(JSON.stringify([plan.image, server, migrations]))
+        .digest("hex");
+    appendFileSync(env.GITHUB_OUTPUT, `server=${server}\nreceipt=${receipt}\n`);
   }
   appendFileSync(
     env.GITHUB_STEP_SUMMARY,
     [
       `**Admin / ${step} (simulation)** — ${target}, ${tag}, ${commit}`,
       `- Dashboard: ${plan.image}`,
-      `- Server: ${server.image}` +
-        (server.delivery ? " (reuse DEV " + server.delivery + ")" : ""),
+      `- Server: ${server}`,
       `- Simulated API: ${api.version} / ${api.commit}`,
-      target === "pp"
-        ? "- Dashboard only. No server replacement or migration."
-        : `- Verified admin migration tree: ${migrations}`,
+      `- Verified admin migration tree: ${migrations}`,
       "- No publication, deployment or shared database write.",
       "",
     ].join("\n"),

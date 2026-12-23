@@ -6,7 +6,7 @@ import { rollbackCommits } from "./admin-history.mjs";
 // The shared rollback checks approvals, receipts and the simulated API.
 // For a server rollback the Admin migration history must also match.
 const target = process.env.TARGET;
-assert(["dev", "prod"].includes(target));
+assert(["dev", "prod"].includes(target), "Invalid Admin rollback target");
 const [current, previous] = rollbackCommits(target);
 function migrations(commit) {
   assert(/^[a-f0-9]{40}$/.test(commit));

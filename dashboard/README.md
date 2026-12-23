@@ -27,9 +27,9 @@ npm run build-storybook
 
 ## Simuler une livraison Admin
 
-Consulter le [guide des déploiements et des rollbacks](../DEPLOIEMENTS.md) avant de pousser un tag. Pour la version `0.1.0` du tableau de bord, utiliser `dev-v0.1.0-rc0` en DEV, `pp-v0.1.0-rc0` en PP ou `v0.1.0` pour simuler la PROD. Le tag stable doit viser le dernier commit de `main` ou de `release/v0.1.0`.
+Consulter le [guide des déploiements et des rollbacks](../DEPLOIEMENTS.md) avant de pousser un tag. Pour la version `0.1.0` du tableau de bord, utiliser `dev-v0.1.0-rc0` en DEV ou `v0.1.0` pour simuler la PROD. Le tag stable doit viser le dernier commit de `main` ou de `release/v0.1.0`.
 
-**Deployment** contrôle le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. En DEV et PP, Apply est automatique. En DEV et en PROD simulée, les images du tableau de bord et du serveur sont construites au même commit et restent sur la machine de test. En PP, reprendre le numéro de candidat et le commit de la dernière livraison DEV réussie. Seule l’image du tableau de bord est reconstruite.
+**Deployment** contrôle le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. Apply est automatique en DEV et demande une confirmation en PROD. Dans les deux cas, les images du tableau de bord et du serveur sont construites au même commit et restent sur la machine de test.
 
 Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. GitHub affiche un seul **Execute Apply** pour la cible du tag. Si le plan échoue, cette étape est ignorée. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Pour corriger le code, pousser un nouveau tag.
 

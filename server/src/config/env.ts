@@ -1,5 +1,5 @@
 const localApi = 'http://127.0.0.1:3000';
-const sharedApi = 'https://epolia-api-dev.onrender.com';
+const devApi = 'https://epolia-api-dev.onrender.com';
 
 export function readConfig(env: NodeJS.ProcessEnv) {
   const port = env.PORT ?? '3001';
@@ -8,10 +8,10 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   }
 
   const target = env.ADMIN_ENV ?? 'local';
-  if (!['local', 'dev', 'pp'].includes(target)) {
+  if (!['local', 'dev'].includes(target)) {
     throw new Error('Invalid ADMIN_ENV');
   }
-  const businessApi = target === 'local' ? localApi : sharedApi;
+  const businessApi = target === 'local' ? localApi : devApi;
   if (
     env.BUSINESS_API_URL !== undefined &&
     env.BUSINESS_API_URL !== businessApi
