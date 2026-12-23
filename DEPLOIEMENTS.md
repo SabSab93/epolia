@@ -95,6 +95,17 @@ Il faut des droits d’écriture et deux versions vérifiables de la même cible
 - **Rollback Front DEV ou PP bloqué** — le plan et la confirmation font de vraies lectures de santé, de liste et de CORS sur l’API DEV. Après correction, repartir de **Run workflow** sans code. Si un contrôle après intervention échoue, conserver les preuves, noter toute version inconnue et arrêter.
 - **Base ou mobile incompatible** — ne jamais inverser automatiquement une migration Prisma, réinitialiser une base partagée ni restaurer par-dessus des données. Préparer un correctif compatible et tester la restauration dans une base neuve isolée. Garder l’API compatible avec les applications installées et préparer un build correctif. Un rollback web ne change rien sur les téléphones.
 
+## Tester dans GitHub Actions sans publier de tag
+
+Ouvrir **Rollback rehearsal** dans le [Back](https://github.com/SabSab93/epolia-back/actions/workflows/rollback-rehearsal.yml), le [Front](https://github.com/SabSab93/epolia-front/actions/workflows/rollback-rehearsal.yml) ou l’[Admin](https://github.com/SabSab93/epolia/actions/workflows/rollback-rehearsal.yml). Cet exercice utilise deux versions fictives et le moteur du rollback. Il ne consulte aucun hébergeur et ne compte pas comme une livraison.
+
+1. Choisir **Run workflow** et garder `main`. Si le formulaire demande une cible, **Delivery ID** ou **Confirmation**, revenir à **Rollback rehearsal**. L’exercice ne demande aucun autre champ.
+2. Lancer l’exercice. Dans **Execute Plan**, vérifier le dépôt, la version active `v0.2.0`, la version de repli `v0.1.0` et les compatibilités. Les commits et les images sont fictifs.
+3. Vérifier le titre **Rehearsal only / v0.2.0 to v0.1.0** et la mention **Fictional versions only** dans le résumé. Dans **Review deployments**, sélectionner uniquement **prod-simulation**, puis **Approve and deploy** pour autoriser le test. La confirmation GitHub est réelle. Le test ne crée ni tag ni déploiement.
+4. Dans **Execute Apply (manual approval)**, vérifier `Restored v0.1.0` et `Replay blocked`. Ces deux messages confirment la réussite. Le test compare la version, le commit et l’image au résultat attendu puis vérifie qu’un deuxième retour est refusé. Pour recommencer, lancer **Run workflow** à nouveau.
+
+Sur les PR qui modifient ce circuit, **Execute Apply (simulated approval)** teste le refus sans accord puis simule un accord. L’étape de confirmation manuelle est alors ignorée. Si une étape échoue, lire son journal avant de relancer. Pour revenir à une livraison de l’historique GitHub, utiliser [Rollback](#préparer-le-rollback).
+
 ## Répétitions locales
 
 Depuis la racine du [Back](https://github.com/SabSab93/epolia-back), dépendances installées, exécuter sur données fictives. Les tests Git utilisent des dépôts temporaires.

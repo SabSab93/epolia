@@ -1,0 +1,20 @@
+name: Rollback rehearsal
+run-name: Rehearsal only / v0.2.0 to v0.1.0
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/rollback-rehearsal.yml
+      - .github/workflows/rollback.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  rehearsal:
+    uses: SabSab93/epolia-back/.github/workflows/rollback-rehearsal.yml@f7e9bcc35a21396fe3c085de495de299da11da5c
+    with:
+      revision: f7e9bcc35a21396fe3c085de495de299da11da5c
