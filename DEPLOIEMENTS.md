@@ -1,6 +1,18 @@
 # Livrer Epolia et revenir à la version précédente
 
-**Sprint 6 · PROD simulée · 0 € sans carte bancaire.** Pour un exercice sans publication, aller directement aux [répétitions locales](#répétitions-locales). En cas d’incident, commencer par [identifier la version servie](#identifier-la-version-servie), puis [préparer le rollback](#préparer-le-rollback).
+**Sprint 6 · PROD simulée · 0 € sans carte bancaire.** Pour un exercice sans publication, choisir le [test dans GitHub Actions](#tester-dans-github-actions-sans-publier-de-tag) ou les [répétitions locales](#répétitions-locales). En cas d’incident, commencer par [identifier la version servie](#identifier-la-version-servie), puis [préparer le rollback](#préparer-le-rollback).
+
+## Se repérer dans GitHub Actions
+
+| Workflow | Quand intervient-il ? |
+| --- | --- |
+| **Quality Check** | Vérifie le code du Front et du Back sur les PR et sur `main`. L’Admin exécute ses contrôles dans **Deployment**. |
+| **Deployment** | Démarre quand on pousse un tag. La PP Front peut être publiée sur Vercel. La PROD reste simulée. |
+| **Release PR Automation** | Signale les changements d’une PR de release, par exemple `release/v1.0.0` vers `main`. Une PR ordinaire est ignorée. |
+| **Rollback** | Ouvrir ce workflow pour [revenir à la version précédente](#préparer-le-rollback) à partir des livraisons vérifiées. La restauration reste simulée. |
+| **Rollback Test** | Permet de [s’entraîner sur deux versions fictives](#tester-dans-github-actions-sans-publier-de-tag) sans tag. Le test tourne aussi sur les PR qui modifient ce parcours. |
+
+Après **Deployment** ou **Release PR Automation**, le workflow **Rollback** peut afficher **Update rollback link**. Cette opération automatique vérifie le raccourci de la PR de release. Elle ne restaure aucune version et ne demande aucune intervention. Une ligne marquée *Skipped* indique que GitHub a ignoré l’opération.
 
 ## Annuler une PR ou rétablir un service
 
@@ -19,9 +31,9 @@ Ne marquer que le dépôt modifié. Les déploiements automatiques existants sur
 
 | Dépôt et workflow dans Actions | Premier essai DEV | Correction DEV | Candidat | Stable, PROD simulée |
 | --- | --- | --- | --- | --- |
-| [Back · API release (simulation)](https://github.com/SabSab93/epolia-back/actions/workflows/release-tag.yml) | `test-228-rc0` ou `test-nom-de-feature` | `test-228-rc1` | `v1.0.0-rc0` en DEV | `v1.0.0` |
-| [Front · Web release](https://github.com/SabSab93/epolia-front/actions/workflows/web-release.yml) | `dev-228-rc0` | `dev-228-rc1` | `pp-v0.1.0-rc0` en PP | `v0.1.0` |
-| [Admin · Admin release (simulation)](https://github.com/SabSab93/epolia/actions/workflows/admin-release.yml) | `dev-v0.1.0-rc0` | `dev-v0.1.0-rc1` | `pp-v0.1.0-rc0` en PP | `v0.1.0` |
+| [Back · Deployment](https://github.com/SabSab93/epolia-back/actions/workflows/release-tag.yml) | `test-228-rc0` ou `test-nom-de-feature` | `test-228-rc1` | `v1.0.0-rc0` en DEV | `v1.0.0` |
+| [Front · Deployment](https://github.com/SabSab93/epolia-front/actions/workflows/web-release.yml) | `dev-228-rc0` | `dev-228-rc1` | `pp-v0.1.0-rc0` en PP | `v0.1.0` |
+| [Admin · Deployment](https://github.com/SabSab93/epolia/actions/workflows/admin-release.yml) | `dev-v0.1.0-rc0` | `dev-v0.1.0-rc1` | `pp-v0.1.0-rc0` en PP | `v0.1.0` |
 
 **Attention avant de pousser.** Un tag PP Front peut réellement publier sur le [site Vercel protégé](https://epolia-pp.vercel.app). Le Back peut réellement publier une image dans GHCR. Les bascules Back, Admin et Front DEV par tag restent simulées. Aucun tag ne distribue l’application mobile.
 
@@ -97,11 +109,11 @@ Il faut des droits d’écriture et deux versions vérifiables de la même cible
 
 ## Tester dans GitHub Actions sans publier de tag
 
-Ouvrir **Rollback rehearsal** dans le [Back](https://github.com/SabSab93/epolia-back/actions/workflows/rollback-rehearsal.yml), le [Front](https://github.com/SabSab93/epolia-front/actions/workflows/rollback-rehearsal.yml) ou l’[Admin](https://github.com/SabSab93/epolia/actions/workflows/rollback-rehearsal.yml). Cet exercice utilise deux versions fictives et le moteur du rollback. Il ne consulte aucun hébergeur et ne compte pas comme une livraison.
+Ouvrir **Rollback Test** dans le [Back](https://github.com/SabSab93/epolia-back/actions/workflows/rollback-rehearsal.yml), le [Front](https://github.com/SabSab93/epolia-front/actions/workflows/rollback-rehearsal.yml) ou l’[Admin](https://github.com/SabSab93/epolia/actions/workflows/rollback-rehearsal.yml). Cet exercice utilise deux versions fictives et le moteur du rollback. Il ne consulte aucun hébergeur et ne compte pas comme une livraison.
 
-1. Choisir **Run workflow** et garder `main`. Si le formulaire demande une cible, **Delivery ID** ou **Confirmation**, revenir à **Rollback rehearsal**. L’exercice ne demande aucun autre champ.
+1. Choisir **Run workflow** et garder `main`. Si le formulaire demande une cible, **Delivery ID** ou **Confirmation**, revenir à **Rollback Test**. L’exercice ne demande aucun autre champ.
 2. Lancer l’exercice. Dans **Execute Plan**, vérifier le dépôt, la version active `v0.2.0`, la version de repli `v0.1.0` et les compatibilités. Les commits et les images sont fictifs.
-3. Vérifier le titre **Rehearsal only / v0.2.0 to v0.1.0** et la mention **Fictional versions only** dans le résumé. Dans **Review deployments**, sélectionner uniquement **prod-simulation**, puis **Approve and deploy** pour autoriser le test. La confirmation GitHub est réelle. Le test ne crée ni tag ni déploiement.
+3. Vérifier le titre **Rollback Test / v0.2.0 to v0.1.0** et la mention **Fictional versions only** dans le résumé. Dans **Review deployments**, sélectionner uniquement **prod-simulation**, puis **Approve and deploy** pour autoriser le test. La confirmation GitHub est réelle. Le test ne crée ni tag ni déploiement.
 4. Dans **Execute Apply (manual approval)**, vérifier `Restored v0.1.0` et `Replay blocked`. Ces deux messages confirment la réussite. Le test compare la version, le commit et l’image au résultat attendu puis vérifie qu’un deuxième retour est refusé. Pour recommencer, lancer **Run workflow** à nouveau.
 
 Sur les PR qui modifient ce circuit, **Execute Apply (simulated approval)** teste le refus sans accord puis simule un accord. L’étape de confirmation manuelle est alors ignorée. Si une étape échoue, lire son journal avant de relancer. Pour revenir à une livraison de l’historique GitHub, utiliser [Rollback](#préparer-le-rollback).

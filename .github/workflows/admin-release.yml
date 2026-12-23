@@ -1,4 +1,4 @@
-name: Admin release (simulation)
+name: Deployment
 run-name: Admin / ${{ github.ref_name }}
 
 on:
