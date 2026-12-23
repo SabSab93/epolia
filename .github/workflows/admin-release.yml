@@ -1,0 +1,159 @@
+name: Admin release (simulation)
+run-name: Admin / ${{ github.ref_name }}
+
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  identify:
+    name: Verify tag
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
+      target: ${{ steps.release.outputs.target }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: release
+        run: node scripts/admin-release.mjs identify
+
+  tests:
+    name: Tests
+    needs: identify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.identify.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  image:
+    name: Build Docker
+    needs: [identify, tests]
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.identify.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+        working-directory: dashboard
+      - id: build
+        working-directory: dashboard
+        env:
+          COMMIT: ${{ needs.identify.outputs.commit }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          npm exec -- vite build
+          test -s dist/index.html
+          # Only the compiled site enters the runner-local image.
+          docker build --iidfile "$RUNNER_TEMP/image" --label "org.opencontainers.image.revision=$COMMIT" -f - dist <<'DOCKER'
+          FROM nginx:alpine
+          COPY . /usr/share/nginx/html/
+          DOCKER
+          echo "image=$(cat "$RUNNER_TEMP/image")" >> "$GITHUB_OUTPUT"
+
+  plan:
+    permissions:
+      contents: read
+      actions: read
+    name: Execute Plan
+    needs: [identify, image]
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      approvals: ${{ steps.previous.outputs.approvals }}
+    steps:
+      - *checkout
+      - id: previous
+        if: needs.identify.outputs.target == 'prod'
+        name: Record earlier approvals for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            | jq -c '[.[] | select(.state == "approved" and any(.environments[]; .name == "prod-simulation")) | .user.login]')
+          echo "approvals=$before" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          BUILD_IMAGE: ${{ needs.image.outputs.image }}
+          TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
+        run: node scripts/admin-release.mjs plan
+
+  apply:
+    name: Execute Apply (${{ needs.identify.outputs.target }})
+    needs: [identify, image, plan]
+    if: needs.identify.outputs.target != 'prod'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: dry-run-${{ needs.identify.outputs.target }}
+      queue: max
+    steps:
+      - *checkout
+      - &apply
+        env:
+          BUILD_IMAGE: ${{ needs.image.outputs.image }}
+          TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
+          APPROVED_PLAN: ${{ needs.plan.outputs.plan }}
+        run: node scripts/admin-release.mjs apply
+
+  prod-apply:
+    name: Execute Apply (PROD)
+    needs: [identify, image, plan]
+    if: github.event_name == 'push' && needs.identify.outputs.target == 'prod'
+    runs-on: ubuntu-latest
+    environment:
+      name: prod-simulation
+      deployment: false
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: dry-run-prod
+      queue: max
+    steps:
+      - *checkout
+      - name: Require a new approval from a current contributor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR: ${{ needs.plan.outputs.approvals }}
+        run: |
+          # Approval history spans all attempts of the same run, in unspecified order.
+          reviewer=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            | jq -er --argjson prior "$PRIOR" '
+              [.[] | select(.state == "approved" and any(.environments[]; .name == "prod-simulation")) | .user.login]
+              | select(length == ($prior | length) + 1)
+              | group_by(.)
+              | map(.[0] as $user | select(length > ($prior | map(select(. == $user)) | length)) | $user)
+              | select(length == 1) | .[0]')
+          access=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$reviewer/permission" --jq .permission)
+          [[ "$access" == admin || "$access" == write ]] || exit 1
+          echo 'PROD_APPROVED=true' >> "$GITHUB_ENV"
+      - *apply
