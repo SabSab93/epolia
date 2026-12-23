@@ -220,7 +220,12 @@ describe('Dossiers étudiants à traiter', () => {
     await flushPromises()
     const file = api.mock.calls.find(([url]) => url.endsWith('/document'))
     expect(new Headers(file?.[1].headers).get('Authorization')).toBe('Bearer ' + accessToken)
-    expect(file?.[1]).toMatchObject({ cache: 'no-store', credentials: 'omit', redirect: 'error' })
+    expect(file?.[1]).toMatchObject({
+      cache: 'no-store',
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      redirect: 'error',
+    })
     expect(createObjectURL).toHaveBeenCalledOnce()
     expect(filename).toBe('justificatif.pdf')
 

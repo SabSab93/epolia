@@ -1,0 +1,16 @@
+# Copy to .env for local development. Keep credentials outside Git.
+ADMIN_ENV=local
+PORT=3001
+BUSINESS_API_URL=http://127.0.0.1:3000
+ADMIN_DATABASE_URL=
+ADMIN_FACTOR_KEY=
+ADMIN_SUPABASE_REF=
+
+# DEV only, one dedicated Supabase project. Never expose these to Vite.
+# ADMIN_ENV=dev
+# BUSINESS_API_URL=https://epolia-api-dev.onrender.com
+# ADMIN_SUPABASE_REF=<project-reference>
+# ADMIN_DATABASE_URL=postgresql://admin_runtime.<project-reference>:<encoded-password>@<pooler-host>:6543/postgres?schema=admin&sslmode=verify-full
+# ADMIN_FACTOR_KEY=<64-random-hex-characters>
+# Use a separate .env.migrate for provisioning only. Never upload it to Vercel.
+# ADMIN_MIGRATION_URL=postgresql://admin_migrator.<project-reference>:<encoded-password>@<pooler-host>:5432/postgres?schema=admin&sslmode=verify-full

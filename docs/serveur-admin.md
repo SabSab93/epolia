@@ -2,6 +2,19 @@
 
 Dans le dépôt `epolia`, `dashboard/` contient le tableau de bord Vue et `server/` son serveur Express. La version est celle de `dashboard/package.json`. Utiliser Node 24.21 comme pour le tableau de bord.
 
+## Quelle API appeler ?
+
+| Depuis | Destination | Données |
+| --- | --- | --- |
+| Application publique `epolia-front` | `VITE_API_URL` du Front, API métier sur Render en DEV et PP | Profils, justificatifs et décisions métier |
+| Tableau de bord `dashboard/` | `/api` sur la même adresse Vercel, servi par `server/` | Connexion interne, double authentification, sessions et habilitations |
+| Serveur Admin | Supabase du projet `epolia-admin-dev`, schéma `admin` | Comptes internes uniquement, sans accès à la base de Mélissa |
+| Serveur Admin vers le Back public | `BUSINESS_API_URL` sur Render, échange à développer | Les décisions sur les dossiers et les demandes de prestations restent bloquées |
+
+Exemple pour un dossier étudiant. À terme, l’Admin transmettra sa décision au Back métier après vérification des droits. Le Back l’enregistrera. L’application publique lira la réponse via son API habituelle. Le contrat entre serveurs reste à réaliser dans [Back #229](https://github.com/SabSab93/epolia-back/issues/229) et [Admin #30](https://github.com/SabSab93/epolia/issues/30). Renseigner une adresse seule ne donne aucun droit.
+
+## Démarrage local
+
 Depuis la racine du dépôt, ouvrir un premier terminal.
 
 ```sh
@@ -23,6 +36,8 @@ npm run dev
 La réponse attendue est `{"status":"ok"}`. Ce contrôle vérifie que le processus répond. Vue et Express démarrent indépendamment. Vite transmet les appels du tableau de bord au serveur Admin sur le port 3001. Si ce port change, définir aussi `EPOLIA_ADMIN_API_URL` au lancement de Vite avec une adresse HTTP sur `127.0.0.1` et le nouveau port. Le port 3000 est réservé au Back.
 
 ## Configuration locale
+
+Pour un premier lancement local, copier [server/.envtemplate](../server/.envtemplate) dans `server/.env` si ce fichier n’existe pas. **Vérifier `ADMIN_ENV` avant tout essai.** Avec `dev`, le serveur lancé sur le Mac consulte la vraie base Admin DEV. Avec `local`, il ne peut utiliser que la base locale de test. Laisser les variables de connexion vides pour un simple test de santé.
 
 Le serveur écoute sur `127.0.0.1`, port `3001` par défaut. Pour changer le port, définir `PORT` dans `server/.env`. Ne placer aucune donnée confidentielle dans le client Vue.
 
@@ -49,7 +64,18 @@ Le script requiert `psql`, crée les rôles et les données fictives, vérifie l
 
 Seul `admin_migrator` possède le schéma et utilise `ADMIN_MIGRATION_URL`. Le serveur utilise `ADMIN_DATABASE_URL` avec `admin_runtime`, qui ne peut ni modifier le schéma ni changer les mots de passe. Le compte public ne reçoit aucun droit sur `admin`.
 
-Pour la future mise en service, reproduire la séparation des rôles et vérifier les droits effectifs sur les tables métier. Prévoir une base Supabase Admin par environnement, avec des rôles et des secrets distincts pour la DEV et la PROD. Valider chaque migration avant de l’appliquer. Les connexions hors de la base locale sont bloquées dans cette version.
+## DEV hébergée
+
+Sur la [DEV Admin protégée](https://epolia-admin-dev-sabristis-projects.vercel.app/administration/connexion), passer d’abord la protection Vercel, puis se connecter avec son compte interne et son code à six chiffres. Un compte GitHub, Vercel ou un compte de l’application publique ne crée aucune habilitation Admin.
+
+Vercel construit Vue et Express depuis la racine du dépôt. `api/handler.mjs` accepte seulement l’environnement Preview du projet DEV. Les routes Vue utilisent `index.html`. Les appels `/api` restent sur la même origine et conservent le cookie de protection Vercel. Le serveur vérifie séparément le jeton de session Admin.
+
+- **Serveur DEV** — configurer `ADMIN_ENV=dev`, `BUSINESS_API_URL=https://epolia-api-dev.onrender.com` et `ADMIN_SUPABASE_REF`. Marquer `ADMIN_DATABASE_URL` et `ADMIN_FACTOR_KEY` comme secrets dans Vercel Preview. Le serveur utilise `admin_runtime` via le pool de transactions sur le port 6543. Conserver la clé de double authentification, nécessaire pour relire les facteurs existants.
+- **Migrations** — garder `ADMIN_ENV=dev`, la même référence de projet et `ADMIN_MIGRATION_URL` dans `server/.env.migrate` réservé au responsable. Utiliser `admin_migrator` sur le port 5432 du pool de sessions. Depuis `server/`, vérifier avec `node --env-file=.env.migrate node_modules/prisma/build/index.js migrate status`. Pour une migration validée sur la bonne cible, remplacer `status` par `deploy`, puis contrôler à nouveau. Le build ne lance aucune migration.
+- **Certificat** — les deux connexions vérifient le nom du serveur et le certificat public [Supabase Root 2021 CA](../server/prisma/supabase-ca.crt). Pour le renouveler avant le 26 avril 2031, vérifier le certificat fourni dans Supabase → Database → Settings → SSL configuration.
+- **Secrets** — garder les fichiers privés hors de Git et de Vercel. Ne jamais utiliser un préfixe `VITE_` pour une clé, une URL PostgreSQL ou un accès au serveur. Réserver les données de test jetables aux tests locaux.
+
+En cas d’erreur, vérifier la cible et la connexion dans le tableau de bord Supabase. Si le projet gratuit est en pause, le relancer avant de tester. Une réponse 401 de l’API sans session est attendue. Une page de connexion Vercel indique que la protection du site doit d’abord être franchie. Le [guide des livraisons](../DEPLOIEMENTS.md#livrer-une-version-admin) distingue l’hébergement DEV de la simulation par tag.
 
 ## Sessions internes
 
