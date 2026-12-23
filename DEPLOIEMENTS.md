@@ -11,7 +11,7 @@
 | La PROD attend encore l’accord | Refuser dans **Review deployments**. Si Apply a déjà commencé, vérifier la version servie même après annulation du workflow. |
 | La version en service est défectueuse | Rétablir en priorité le service après accord, puis corriger le code dans une PR. Le retour peut retirer plusieurs changements. Vérifier les commits concernés dans le plan. |
 
-Exemple pour la future PROD, si `v1.0.1` est défectueuse et `v1.0.0` compatible, redéployer l’artefact validé de `v1.0.0` et vérifier la version servie. Conserver les deux tags et préparer `v1.0.2` pour la correction. **Supprimer un tag ou annuler une PR de release ne restaure aucun service.** Prévoir la PR de release avant de livrer. Une stable sans PR correspondante n’aura pas de lien de rollback PROD.
+Exemple pour la future PROD, si `v1.0.1` est défectueuse et `v1.0.0` compatible, redéployer l’artefact validé de `v1.0.0` et vérifier la version servie. Conserver les deux tags et préparer `v1.0.2` pour la correction. **Supprimer un tag ou annuler une PR de release ne restaure aucun service.** La [simulation de rollback depuis Actions](#préparer-le-rollback) fonctionne même sans PR de release.
 
 ## Choisir le dépôt et la cible
 
@@ -71,19 +71,22 @@ Dans le ticket GitHub, noter date, dépôt, cible, lien Actions, tag, commit, id
 
 **Incident réel en ligne** — relever l’impact et la version servie, conserver les preuves et faire valider un correctif ou une intervention chez l’hébergeur. **Tous les rollbacks sont simulés**. Même si `Restored` apparaît, le site en ligne reste inchangé.
 
-Il faut des droits d’écriture et deux versions vérifiables de la même cible, avec des commits distincts. Chercher les étapes réussies `Delivered` dans **Execute Apply**. Un ancien tag sans cette preuve ne suffit pas. La version précédente doit être un ancêtre de la version active.
+Ouvrir **Actions → Rollback** dans le dépôt concerné, même si le tag stable a été créé sans PR. Accès directs au [Back](https://github.com/SabSab93/epolia-back/actions/workflows/rollback.yml), au [Front](https://github.com/SabSab93/epolia-front/actions/workflows/rollback.yml) et à l’[Admin](https://github.com/SabSab93/epolia/actions/workflows/rollback.yml).
+
+Il faut des droits d’écriture et deux versions vérifiables de la même cible, avec des commits distincts. Actions détermine la version active et la précédente à partir des livraisons réussies. Chercher les étapes `Delivered` dans **Execute Apply**. Un tag seul ne suffit pas. La version précédente doit être un ancêtre de la version active.
 
 1. Choisir le dépôt concerné. En PP, revenir uniquement sur l’interface en cause. Si plusieurs composants doivent revenir, rétablir les clients compatibles avant le serveur. Le Back `test` affecte DEV **et** PP, tout comme le ferait le futur serveur Admin partagé.
-2. Ouvrir le plan sur `main`.
-   - **DEV ou PP** — ouvrir **Actions → Rollback → Run workflow**. Choisir `dev` ou `pp` pour Front et Admin, `test` pour Back. Laisser **Delivery ID** et **Confirmation** vides.
-   - **PROD simulée** — copier l’identifiant du commentaire **Rollback** de la PR de release active. Ouvrir son lien puis **Run workflow**. Choisir `prod`, coller l’identifiant dans **Delivery ID** et laisser **Confirmation** vide. Le clic seul ne lance rien.
-3. Lire **Execute Plan**. Comparer `Active` et `Restore`, les empreintes, les commits du lien **Review** et la compatibilité des clients. Arrêter si les preuves manquent, si une fonction requise disparaît ou si l’historique des migrations Prisma diffère.
+2. Si vous préférez passer par la PR de release active, copier l’identifiant de livraison du commentaire **Rollback** avant d’ouvrir son lien. Le clic seul ne lance rien. Dans **Run workflow**, sélectionner la branche `main` et choisir le parcours.
+   - **PROD simulée depuis Actions, avec ou sans PR** — choisir `prod`. Laisser **Delivery ID** et **Confirmation** vides. Aucun tag à saisir ni à créer.
+   - **PROD simulée depuis le raccourci d’une PR** — choisir `prod`, coller l’identifiant de livraison dans **Delivery ID** et laisser **Confirmation** vide. Ne pas saisir le numéro de PR.
+   - **DEV ou PP** — choisir `dev` ou `pp` pour Front et Admin, `test` pour Back. Laisser **Delivery ID** et **Confirmation** vides.
+3. Lancer **Run workflow** puis lire **Execute Plan**. En PROD, vérifier la mention `Direct Actions run` ou le numéro de la PR attendue. Comparer `Active` et `Restore`, les empreintes, les commits du lien **Review** et la compatibilité des clients. Arrêter si les preuves manquent, si une fonction requise disparaît ou si l’historique des migrations Prisma diffère.
 4. Confirmer le plan. Le workflow revérifie les droits et le plan avant la bascule simulée.
    - **DEV ou PP** — relancer **Run workflow** avec le même compte, sur `main`, pour la même cible et coller le code du plan dans **Confirmation**.
-   - **PROD simulée** — approuver cette même exécution dans **Review deployments**.
+   - **PROD simulée** — dans cette même exécution, ouvrir **Review deployments → prod-simulation → Approve and deploy**. Si la livraison ou le plan a changé, ne pas confirmer et repartir d’un nouveau plan.
 5. Vérifier `Restored` dans **Execute Apply** et consigner le résultat simulé. Aucun autre rollback de cette cible n’est possible avant une nouvelle livraison réussie.
 
-**Lien absent ou périmé.** Seule la PR du même dépôt `release/vX.Y.Z` vers `main`, hors brouillon, ouverte ou fusionnée, correspondant à la livraison stable active peut recevoir le lien. Le commit de fusion est admis pour Back et Admin. Une PR de fonctionnalité n’y donne jamais accès. Après remplacement ou rollback, l’ancien identifiant ne fonctionne plus. Repartir de la PR active, sans réutiliser un code ni **Re-run jobs**.
+**Lien absent ou périmé.** Seule la PR de release active du même dépôt `release/vX.Y.Z` vers `main`, hors brouillon, ouverte ou fusionnée, peut recevoir le raccourci. Le commit de fusion est admis pour Back et Admin. Aucun lien dans une PR de fonctionnalité. Un identifiant périmé bloque l’opération, même si l’ancien commentaire reste visible. Ouvrir directement **Actions → Rollback** et lancer un nouveau plan avec les champs vides. Ne jamais utiliser **Re-run jobs** pour un rollback.
 
 ## Réagir à un échec
 
@@ -127,6 +130,7 @@ Versions observées **en simulation** le 23 décembre 2026. Chaque scénario par
 | Admin seul | `0.1.0` → `0.2.0`, Front DEV et PP `0.1.0`, API `v0.0.1-rc0`. Les deux recettes PP indépendantes en `0.2.0` réussissent. |
 | Évolution coordonnée | Front DEV `0.3.0` refusé avant l’API `test-223-rc0`, accepté après vérification. Si l’interface échoue, l’API vérifiée reste en place avec le Front `0.1.0`. |
 | Incident HTTP 500 | Retour API bloqué par `directory.filters`. Front DEV `0.3.0` → `0.1.0`, puis API `v0.0.2-rc0` → `v0.0.1-rc0`. Santé, liste, compte, Front et Admin DEV/PP vérifiés. Une archive vide est refusée et la restauration isolée conserve les données plus récentes de la source. |
+| [PROD depuis Actions sans PR](https://github.com/SabSab93/epolia-back/actions/runs/51359679269) | Dans chacun des trois dépôts simulés, `v0.2.0` → `v0.1.0` après validation manuelle. Refus sans approbation ou si une autre livraison intervient après le plan. Les réponses GitHub sont fictives. |
 
 ## Avant toute activation réelle
 
