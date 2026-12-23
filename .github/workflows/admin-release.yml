@@ -26,7 +26,7 @@ jobs:
         run: node scripts/admin-release.mjs identify
 
   tests:
-    name: Tests
+    name: Tests / quality
     needs: identify
     runs-on: ubuntu-latest
     defaults:
@@ -108,39 +108,22 @@ jobs:
         run: node scripts/admin-release.mjs plan
 
   apply:
-    name: Execute Apply (${{ needs.identify.outputs.target }})
+    name: Execute Apply
     needs: [identify, image, plan]
-    if: needs.identify.outputs.target != 'prod'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: dry-run-${{ needs.identify.outputs.target }}
-      queue: max
-    steps:
-      - *checkout
-      - &apply
-        env:
-          BUILD_IMAGE: ${{ needs.image.outputs.image }}
-          TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
-          APPROVED_PLAN: ${{ needs.plan.outputs.plan }}
-        run: node scripts/admin-release.mjs apply
-
-  prod-apply:
-    name: Execute Apply (PROD)
-    needs: [identify, image, plan]
-    if: github.event_name == 'push' && needs.identify.outputs.target == 'prod'
     runs-on: ubuntu-latest
     environment:
-      name: prod-simulation
+      name: ${{ needs.identify.outputs.target }}-simulation
       deployment: false
     permissions:
       contents: read
       actions: read
     concurrency:
-      group: dry-run-prod
+      group: dry-run-${{ needs.identify.outputs.target }}
       queue: max
     steps:
       - *checkout
       - name: Require a new approval from a current contributor
+        if: needs.identify.outputs.target == 'prod'
         env:
           GH_TOKEN: ${{ github.token }}
           PRIOR: ${{ needs.plan.outputs.approvals }}
@@ -156,4 +139,9 @@ jobs:
           access=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$reviewer/permission" --jq .permission)
           [[ "$access" == admin || "$access" == write ]] || exit 1
           echo 'PROD_APPROVED=true' >> "$GITHUB_ENV"
-      - *apply
+      - name: Recheck the plan and simulate Apply
+        env:
+          BUILD_IMAGE: ${{ needs.image.outputs.image }}
+          TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
+          APPROVED_PLAN: ${{ needs.plan.outputs.plan }}
+        run: node scripts/admin-release.mjs apply
