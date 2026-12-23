@@ -12,6 +12,8 @@ npm ci
 npm run dev
 ```
 
+Voir aussi le [démarrage du serveur Admin](docs/serveur-admin.md).
+
 ## Repositories du projet
 
 - `epolia-back` — API, logique métier, Prisma et PostgreSQL.
