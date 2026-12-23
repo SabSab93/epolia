@@ -2,6 +2,17 @@
 
 **Sprint 6 · PROD simulée · 0 € sans carte bancaire.** Pour un exercice sans publication, aller directement aux [répétitions locales](#répétitions-locales). En cas d’incident, commencer par [identifier la version servie](#identifier-la-version-servie), puis [préparer le rollback](#préparer-le-rollback).
 
+## Annuler une PR ou rétablir un service
+
+| Situation | Action |
+| --- | --- |
+| La PR est encore ouverte | **Close pull request** laisse `main` intact. Vérifier si un tag a déjà livré ce commit. Fermer la PR ne retire aucune version en ligne. |
+| La PR est fusionnée et il faut retirer son code | En bas de la PR, choisir [Revert](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/reverting-a-pull-request). Examiner la nouvelle PR, tester puis fusionner. En cas de conflit, préparer un correctif ciblé. Préserver les migrations appliquées. La fusion peut relancer la DEV automatique. |
+| La PROD attend encore l’accord | Refuser dans **Review deployments**. Si Apply a déjà commencé, vérifier la version servie même après annulation du workflow. |
+| La version en service est défectueuse | Rétablir en priorité le service après accord, puis corriger le code dans une PR. Le retour peut retirer plusieurs changements. Vérifier les commits concernés dans le plan. |
+
+Exemple pour la future PROD, si `v1.0.1` est défectueuse et `v1.0.0` compatible, redéployer l’artefact validé de `v1.0.0` et vérifier la version servie. Conserver les deux tags et préparer `v1.0.2` pour la correction. **Supprimer un tag ou annuler une PR de release ne restaure aucun service.** Prévoir la PR de release avant de livrer. Une stable sans PR correspondante n’aura pas de lien de rollback PROD.
+
 ## Choisir le dépôt et la cible
 
 Ne marquer que le dépôt modifié. Les déploiements automatiques existants sur `main` restent indépendants des tags. Le Front DEV et le Front PP utilisent **la même API DEV et la même base Supabase DEV**. Il n’existe aucune API PP.
