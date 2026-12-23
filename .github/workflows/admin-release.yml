@@ -145,3 +145,6 @@ jobs:
           TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
           APPROVED_PLAN: ${{ needs.plan.outputs.plan }}
         run: node scripts/admin-release.mjs apply
+
+      - name: Delivered ${{ github.ref_name }} / ${{ needs.image.outputs.image }}
+        run: echo "Record the verified build for a manual rollback rehearsal."

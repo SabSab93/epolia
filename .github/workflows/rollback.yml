@@ -1,0 +1,38 @@
+name: Rollback
+run-name: Rollback / ${{ inputs.target || 'prod' }} / ${{ github.event_name != 'workflow_dispatch' && 'refresh' || (inputs.target == 'prod' || inputs.confirmation) && 'apply' || 'plan' }}
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, closed, converted_to_draft, ready_for_review, edited]
+  workflow_run:
+    workflows: ['Admin release (simulation)']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Site to simulate
+        required: true
+        type: choice
+        options: [dev, pp, prod]
+      delivery:
+        description: Delivery ID from the active release PR (PROD only)
+        type: string
+      confirmation:
+        description: Confirmation for DEV or PP only — leave empty for Plan, then enter the code to confirm
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  rollback:
+    if: (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release/v')) || github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    uses: SabSab93/epolia-back/.github/workflows/rollback.yml@0bfcf5009eee5f27b969df755accebb46b827745
+    with:
+      revision: 0bfcf5009eee5f27b969df755accebb46b827745
+      target: ${{ inputs.target || 'prod' }}
+      delivery: ${{ inputs.delivery || '' }}
+      confirmation: ${{ inputs.confirmation || '' }}
