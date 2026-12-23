@@ -13,7 +13,7 @@ on:
         type: choice
         options: [dev, pp, prod]
       delivery:
-        description: Delivery ID from the active release PR (PROD only)
+        description: Delivery ID — leave blank for direct rollback, enter only when using a PROD release PR
         type: string
       confirmation:
         description: Confirmation for DEV or PP only — leave empty for Plan, then enter the code to confirm
@@ -27,9 +27,9 @@ permissions:
 jobs:
   rollback:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    uses: SabSab93/epolia-back/.github/workflows/rollback.yml@e99811effb5a4342797bd8f5e34da55fd5f0be63
+    uses: SabSab93/epolia-back/.github/workflows/rollback.yml@bb152d739db985c3b8ddb9226c9aca06c2577a45
     with:
-      revision: e99811effb5a4342797bd8f5e34da55fd5f0be63
+      revision: bb152d739db985c3b8ddb9226c9aca06c2577a45
       target: ${{ inputs.target || 'prod' }}
       delivery: ${{ inputs.delivery || '' }}
       confirmation: ${{ inputs.confirmation || '' }}
