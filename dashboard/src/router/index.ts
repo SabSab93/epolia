@@ -1,11 +1,12 @@
 import { createRouter, createWebHistory, type RouterHistory, type RouteRecordRaw } from 'vue-router'
-import { createAdminSession } from '@/domains/auth/adminSession'
+import { createAdminSession, type AdminSessionTypes } from '@/domains/auth/adminSession'
 import DashboardHome from '@/domains/dashboard/views/DashboardHome.vue'
 import AdministrationHome from '@/domains/navigation/views/AdministrationHome.vue'
 import MarketingHome from '@/domains/marketing/views/MarketingHome.vue'
 import UnderConstruction from '@/domains/navigation/views/UnderConstruction.vue'
 import {
   administration,
+  canVisit,
   adminLoginPath,
   home,
   marketing,
@@ -13,10 +14,21 @@ import {
   spaces,
 } from '@/domains/navigation/spaces'
 
+declare module 'vue-router' {
+  interface RouteMeta {
+    session?: AdminSessionTypes
+  }
+}
+
 export function createAdminRouter(history: RouterHistory = createWebHistory()) {
   const session = createAdminSession()
   const routes: RouteRecordRaw[] = [
-    { path: home.path, component: DashboardHome, meta: { title: home.title, space: home.path } },
+    {
+      path: home.path,
+      component: DashboardHome,
+      props: { session },
+      meta: { title: home.title, space: home.path },
+    },
     {
       path: administration.path,
       component: AdministrationHome,
@@ -33,7 +45,7 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       path: sections.suggestions.path,
       component: () => import('@/domains/moderation/views/SuggestionModeration.vue'),
       props: { session },
-      meta: { title: sections.suggestions.title, space: administration.path, requiresAdmin: true },
+      meta: { title: sections.suggestions.title, space: administration.path },
     },
     {
       path: sections.studentVerifications.path,
@@ -42,7 +54,6 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       meta: {
         title: sections.studentVerifications.title,
         space: administration.path,
-        requiresAdmin: true,
       },
     },
     {
@@ -89,11 +100,17 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       return savedPosition ?? { top: 0 }
     },
   })
-  router.beforeEach((to) => {
-    if (to.meta.requiresAdmin && !session.signedIn.value) {
-      return { path: adminLoginPath, query: { redirect: to.fullPath } }
+  router.beforeEach(async (to, from) => {
+    to.meta.session = session
+    const path = to.matched[0]?.path
+    if (path === adminLoginPath) return session.signedIn.value ? home.path : true
+    if (from.path !== adminLoginPath) await session.refresh()
+    if (!session.signedIn.value) return { path: adminLoginPath, query: { redirect: to.fullPath } }
+    if (!to.redirectedFrom && from.path !== adminLoginPath) session.message.value = ''
+    if (!path || !canVisit(session, path)) {
+      session.message.value = 'Vous n’avez pas accès à cette rubrique.'
+      return { path: home.path, replace: true }
     }
-    if (to.path === adminLoginPath && session.signedIn.value) return administration.path
   })
   router.afterEach((to) => {
     document.title = `${to.meta.title} · Epolia Admin`

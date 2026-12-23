@@ -1,27 +1,19 @@
 <template>
   <div class="grid gap-epolia-lg">
-    <header class="flex flex-wrap items-center justify-between gap-epolia-md">
-      <BaseTitle level="h1">{{ administration.title }}</BaseTitle>
-      <button v-if="signedIn" type="button" class="admin-action" @click="signOut()">
-        Se déconnecter
-      </button>
-      <RouterLink v-else :to="adminLoginPath" class="admin-action inline-flex items-center"
-        >Se connecter</RouterLink
-      >
-    </header>
+    <BaseTitle level="h1">{{ administration.title }}</BaseTitle>
     <div class="grid gap-epolia-md sm:grid-cols-2">
-      <AdministrationLinks />
+      <AdministrationLinks :session="session" />
     </div>
+    <TeamAccess v-if="session.allows('FULL')" :session="session" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import TeamAccess from '@/domains/auth/components/TeamAccess.vue'
 import type { AdminSessionTypes } from '@/domains/auth/adminSession'
-import { administration, adminLoginPath } from '@/domains/navigation/spaces'
+import { administration } from '@/domains/navigation/spaces'
 import AdministrationLinks from '@/domains/navigation/components/AdministrationLinks.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const { session } = defineProps<{ session: AdminSessionTypes }>()
-const { signedIn, signOut } = session
 </script>

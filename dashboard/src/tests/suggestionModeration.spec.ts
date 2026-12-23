@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory } from 'vue-router'
+import { mockAdmin, submitLogin } from '@/tests/adminFixture'
 import App from '@/App.vue'
 import { createAdminRouter } from '@/router'
 import type { ISuggestionDto } from '@/domains/moderation/models/suggestion.dto'
@@ -41,53 +42,28 @@ async function openPage(path = pagePath) {
   return app
 }
 
-async function submitLogin(page: VueWrapper) {
-  await page.get('input[type="email"]').setValue('admin@example.test')
-  await page.get('input[type="password"]').setValue('example-password')
-  await page.get('form').trigger('submit')
-  await flushPromises()
-}
-
 async function logInToModeration(page: VueWrapper) {
   await submitLogin(page)
   await vi.waitFor(() => expect(page.get('h1').text()).toBe('Demandes de prestations'))
   await flushPromises()
 }
 
-function mockApi(
-  handler: (url: string, options: RequestInit) => Response | undefined,
-  roles = ['ADMIN'],
-  expiresIn = 3600,
-) {
-  const exp = Math.floor(Date.now() / 1000) + expiresIn
-  const accessToken = `test.${btoa(JSON.stringify({ exp }))}.signature`
-  const fetchStub = vi.fn(async (url: string, options: RequestInit) => {
-    if (url === '/api/auth/login') return Response.json({ user: { roles }, accessToken })
-    return handler(url, options) ?? Response.json([], { status: 200 })
-  })
-  vi.stubGlobal('fetch', fetchStub)
-  return Object.assign(fetchStub, { accessToken })
-}
-
 describe('Modération des demandes de prestations', () => {
-  it('ouvre la modération depuis Administration et protège la liste par le rôle ADMIN', async () => {
-    const fetchStub = mockApi(() => undefined, ['STUDENT'])
-    const page = await openPage('/administration')
-    await page.get(`main a[href="${pagePath}"]`).trigger('click')
-    await vi.waitFor(() => expect(page.get('h1').text()).toBe('Connexion administrateur'))
-    expect(page.get('nav a[aria-current="location"]').text()).toBe('Administration Epolia')
+  it('rejects direct moderation access without the services grant', async () => {
+    const fetchStub = mockAdmin(undefined, ['MARKETING'])
+    const page = await openPage()
+    expect(page.find('nav').exists()).toBe(false)
     expect(fetchStub).not.toHaveBeenCalled()
-
     await submitLogin(page)
-    expect(page.get('[role="alert"]').text()).toContain('compte administrateur')
-    expect(fetchStub).toHaveBeenCalledTimes(1)
+    expect(page.get('[aria-live="polite"]').text()).toContain('pas accès')
+    expect(fetchStub.mock.calls.some(([url]) => url.startsWith(queuePath))).toBe(false)
     expect(page.find('#moderation-queue-heading').exists()).toBe(false)
   })
 
   it('approuve uniquement la prestation du même domaine et traite séparément la remise de l’e-mail', async () => {
-    const fetchStub = mockApi((url) => {
+    const fetchStub = mockAdmin((url) => {
       if (url === queuePath) return Response.json([request])
-      if (url === '/api/education-catalog/candidates') {
+      if (url === queuePath + '/catalog') {
         return Response.json([
           {
             id: 'hors-cesu-110',
@@ -141,7 +117,7 @@ describe('Modération des demandes de prestations', () => {
       rejectionReason: 'Motif visible par l’étudiant',
     }
     let attempts = 0
-    const fetchStub = mockApi((url) => {
+    const fetchStub = mockAdmin((url) => {
       if (url === queuePath) return Response.json([request])
       if (url === `${queuePath}?email=pending`) return Response.json([rejected])
       if (url.endsWith('/decision')) {
@@ -189,7 +165,7 @@ describe('Modération des demandes de prestations', () => {
 
   it('suit la pagination et efface les demandes quand la session est refusée', async () => {
     const batch = Array.from({ length: 50 }, (_, index) => ({ ...request, id: `request-${index}` }))
-    mockApi((url) => {
+    mockAdmin((url) => {
       if (url === queuePath) return Response.json(batch)
       if (url === `${queuePath}?after=request-49`)
         return Response.json({ code: 'UNAUTHORIZED' }, { status: 401 })
@@ -208,9 +184,9 @@ describe('Modération des demandes de prestations', () => {
   it('retire les demandes dès l’expiration du jeton sans attendre une nouvelle requête', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     vi.setSystemTime(new Date(date))
-    const fetchStub = mockApi(
+    const fetchStub = mockAdmin(
       (url) => (url === queuePath ? Response.json([request]) : undefined),
-      ['ADMIN'],
+      ['FULL'],
       60,
     )
     const page = await openPage()
@@ -228,7 +204,7 @@ describe('Modération des demandes de prestations', () => {
 
   it('annonce l’échec de la décision sur sa carte même après une erreur de chargement', async () => {
     let lists = 0
-    mockApi((url) => {
+    mockAdmin((url) => {
       if (url === queuePath) {
         lists++
         return lists === 1 ? Response.json([request]) : Response.json({}, { status: 503 })
@@ -255,13 +231,13 @@ describe('Modération des demandes de prestations', () => {
   })
 
   it('conserve la session pendant la navigation et protège l’accès après déconnexion', async () => {
-    const fetchStub = mockApi((url) => (url === queuePath ? Response.json([request]) : undefined))
+    const fetchStub = mockAdmin((url) => (url === queuePath ? Response.json([request]) : undefined))
     const page = await openPage(`${loginPath}?redirect=//example.test`)
     await submitLogin(page)
-    await vi.waitFor(() => expect(page.get('h1').text()).toBe('Administration Epolia'))
+    await vi.waitFor(() => expect(page.get('h1').text()).toBe('Tableau de bord'))
     await page.get(`main a[href="${pagePath}"]`).trigger('click')
     await vi.waitFor(() => expect(page.text()).toContain(request.name))
-    expect(fetchStub.mock.calls.filter(([url]) => url === '/api/auth/login')).toHaveLength(1)
+    expect(fetchStub.mock.calls.filter(([url]) => url === '/api/admin/login')).toHaveLength(1)
 
     await page
       .findAll('button')

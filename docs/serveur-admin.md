@@ -20,7 +20,7 @@ npm ci
 npm run dev
 ```
 
-La réponse attendue est `{"status":"ok"}`. Ce contrôle vérifie que le processus répond. Vue et Express démarrent indépendamment. Le proxy Vite reste raccordé à l’API métier sur le port 3000 tant que la connexion Admin dédiée n’est pas activée.
+La réponse attendue est `{"status":"ok"}`. Ce contrôle vérifie que le processus répond. Vue et Express démarrent indépendamment. Vite transmet les appels du tableau de bord au serveur Admin sur le port 3001. Si ce port change, définir aussi `EPOLIA_ADMIN_API_URL` au lancement de Vite avec une adresse HTTP sur `127.0.0.1` et le nouveau port. Le port 3000 est réservé au Back.
 
 ## Configuration locale
 
@@ -72,3 +72,11 @@ Utiliser des données fictives. Préparer une instance locale neuve comme indiqu
 Chaque personne peut cumuler Projet, Marketing, Dossiers étudiants, Prestations et Signalements. Un compte nouvellement créé n’a aucune rubrique. Le droit Accès complet inclut les cinq rubriques et donne seul le droit de consulter et de modifier les accès de l’équipe. Il faut conserver au moins un compte actif avec accès complet. Avant de retirer cet accès à une personne, l’attribuer à une autre et vérifier sa connexion.
 
 Le serveur relit les droits à chaque opération protégée, même pour une session déjà ouverte. Les contrôles se testent sans collecte Instagram. Les opérations sur les dossiers et les demandes de prestations restent indisponibles en attendant le raccordement autorisé au Back. Aucune donnée métier ne transite dans ces tests.
+
+## Tester le tableau de bord
+
+1. Démarrer le serveur avec sa base locale et sa clé, puis ouvrir [le tableau de bord](http://127.0.0.1:5174). Saisir le mot de passe du compte fictif, puis le code à six chiffres de l’application d’authentification.
+2. Avec un accès complet, ouvrir **Administration Epolia** puis **Accès de l’équipe**. Choisir un compte interne déjà créé, cocher les rubriques et sélectionner **Enregistrer les accès**. Pour restreindre un accès complet, décocher cette case et sélectionner les rubriques à conserver.
+3. Essayer avec un compte limité au Marketing. Seuls Accueil et Marketing apparaissent dans le menu. Ajouter Dossiers étudiants et Signalements pour faire apparaître Administration avec ces deux raccourcis. Les signalements restent en construction.
+4. Retirer un droit et essayer le lien direct. Le serveur refuse dès le prochain appel. Le menu est actualisé à la navigation et au retour sur l’onglet. Une actualisation de la page efface la session en mémoire et demande une nouvelle connexion.
+5. Pour terminer, utiliser **Se déconnecter** dans le menu. Cette action vise uniquement la session Admin. Le compte public reste indépendant.

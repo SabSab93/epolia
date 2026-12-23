@@ -33,7 +33,7 @@
       class="flex-col gap-epolia-xs p-epolia-md lg:flex lg:pt-epolia-xl"
     >
       <RouterLink
-        v-for="space in spaces"
+        v-for="space in visibleSpaces"
         :key="space.path"
         :to="space.path"
         class="space-link flex min-h-epolia-2xl items-center gap-epolia-sm rounded-epolia px-epolia-md py-epolia-xs text-epolia-body-small font-semibold"
@@ -50,6 +50,13 @@
           space.title
         }}</span>
       </RouterLink>
+      <button
+        class="space-link flex min-h-epolia-2xl items-center gap-epolia-sm rounded-epolia px-epolia-md py-epolia-xs text-epolia-body-small font-semibold"
+        type="button"
+        @click="session.signOut()"
+      >
+        <BaseIcon :icon="IconLogout" :size="20" />Se déconnecter
+      </button>
     </nav>
   </aside>
 </template>
@@ -59,9 +66,14 @@ import { RouterLink } from 'vue-router'
 import IconMenu from '~icons/material-symbols/menu'
 import IconClose from '~icons/material-symbols/close'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
-import { spaces } from '@/domains/navigation/spaces'
+import { computed } from 'vue'
+import IconLogout from '~icons/material-symbols/logout'
+import type { AdminSessionTypes } from '@/domains/auth/adminSession'
+import { canVisit, spaces } from '@/domains/navigation/spaces'
 import { useAdminSidebar } from '@/domains/navigation/composables/useAdminSidebar'
 
+const { session } = defineProps<{ session: AdminSessionTypes }>()
+const visibleSpaces = computed(() => spaces.filter((space) => canVisit(session, space.path)))
 const { route, expanded, toggle, closeMenu } = useAdminSidebar()
 </script>
 

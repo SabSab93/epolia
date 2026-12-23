@@ -4,6 +4,10 @@ import vue from '@vitejs/plugin-vue'
 import Icons from 'unplugin-icons/vite'
 import { defineConfig } from 'vite'
 
+const adminApi = process.env.EPOLIA_ADMIN_API_URL || 'http://127.0.0.1:3001'
+if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(adminApi) || new URL(adminApi).port === '3000')
+  throw new Error('Use a local Admin server for EPOLIA_ADMIN_API_URL')
+
 export default defineConfig({
   plugins: [vue(), tailwindcss(), Icons({ compiler: 'vue3' })],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
@@ -11,6 +15,6 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5174,
     strictPort: true,
-    proxy: { '/api': process.env.EPOLIA_ADMIN_API_URL || 'http://127.0.0.1:3000' },
+    proxy: { '/api': adminApi },
   },
 })

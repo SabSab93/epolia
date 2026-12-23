@@ -41,12 +41,12 @@ export function accessRouter(db: PrismaClient) {
   router.use(
     '/student-verifications',
     requirePermission('STUDENT_RECORDS'),
-    (_req, res) => res.sendStatus(503),
+    (_req, res) => res.status(503).json({ code: 'BUSINESS_API_PENDING' }),
   );
   router.use(
     '/student-specialty-suggestions',
     requirePermission('SERVICES'),
-    (_req, res) => res.sendStatus(503),
+    (_req, res) => res.status(503).json({ code: 'BUSINESS_API_PENDING' }),
   );
 
   router.use('/team', requirePermission('FULL'));

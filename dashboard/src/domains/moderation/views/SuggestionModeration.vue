@@ -8,7 +8,6 @@
     </RouterLink>
     <header class="flex flex-wrap items-center justify-between gap-epolia-md">
       <BaseTitle level="h1">{{ sections.suggestions.title }}</BaseTitle>
-      <button type="button" class="admin-action" @click="signOut()">Se déconnecter</button>
     </header>
 
     <section class="grid gap-epolia-md" aria-labelledby="moderation-queue-heading">
@@ -243,7 +242,6 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const { session } = defineProps<{ session: AdminSessionTypes }>()
 const {
-  signOut,
   queue,
   suggestions,
   cursor,

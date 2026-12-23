@@ -1,3 +1,4 @@
+import type { AdminSessionTypes, PermissionTypes } from '@/domains/auth/adminSession'
 import type { Component } from 'vue'
 import IconHome from '~icons/material-symbols/space-dashboard-outline'
 import IconProject from '~icons/material-symbols/view-kanban-outline'
@@ -44,4 +45,30 @@ export const sections = {
     title: 'Demandes de prestations',
     space: administration,
   },
+
+  reports: {
+    path: administration.path + '/signalements',
+    title: 'Signalements',
+    space: administration,
+  },
+}
+
+const required = new Map<string, PermissionTypes[]>([
+  [project.path, ['PROJECT']],
+  [sections.sprints.path, ['PROJECT']],
+  [sections.deliveries.path, ['PROJECT']],
+  [marketing.path, ['MARKETING']],
+  [sections.campaigns.path, ['MARKETING']],
+  [administration.path, ['STUDENT_RECORDS', 'SERVICES', 'REPORTS']],
+  [sections.studentVerifications.path, ['STUDENT_RECORDS']],
+  [sections.services.path, ['SERVICES']],
+  [sections.suggestions.path, ['SERVICES']],
+  [sections.reports.path, ['REPORTS']],
+])
+
+export function canVisit(session: AdminSessionTypes, path: string) {
+  return (
+    session.signedIn.value &&
+    (path === home.path || required.get(path)?.some(session.allows) === true)
+  )
 }
