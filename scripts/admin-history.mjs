@@ -65,10 +65,7 @@ export function sharedServer(tag, commit) {
     !rollback || Date.parse(rollback.updated_at) < Date.parse(dev.updated_at),
     "Confirm DEV again after a simulated rollback",
   );
-  const { jobs } = read(`runs/${dev.id}/attempts/${dev.run_attempt}/jobs`);
-  const apply = jobs.find(
-    (job) => job.name === "Execute Apply" && job.conclusion === "success",
-  );
+  const apply = successfulApply(dev);
   const step = apply?.steps.find(
     (item) =>
       item.name.startsWith("Admin server / ") && item.conclusion === "success",
@@ -76,4 +73,39 @@ export function sharedServer(tag, commit) {
   const image = step?.name.slice("Admin server / ".length);
   assert(/^sha256:[a-f0-9]{64}$/.test(image), "Missing DEV server image");
   return { image, delivery: dev.id + "." + dev.run_attempt };
+}
+
+function successfulApply(run) {
+  const { jobs } = read(`runs/${run.id}/attempts/${run.run_attempt}/jobs`);
+  return jobs.find(
+    (job) =>
+      job.name.split(" / ").at(-1) === "Execute Apply" &&
+      job.conclusion === "success",
+  );
+}
+
+// After a restoration the previous version may differ from the previous tag.
+export function rollbackCommits(target) {
+  const history = [...recent(target), ...recent(target, true)].sort(
+    (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
+  );
+  const active = history[0];
+  assert(active?.event === "push", "A restored delivery cannot be replayed");
+  for (const [index, run] of history.entries()) {
+    assert(
+      run.updated_at !== history[index + 1]?.updated_at,
+      "Ambiguous delivery order",
+    );
+    let commit = run.head_sha;
+    if (run.event === "workflow_dispatch") {
+      const restored = successfulApply(run)?.steps.find(
+        (step) =>
+          step.name.startsWith("Restored ") && step.conclusion === "success",
+      );
+      commit = restored?.name.split(" / ")[2];
+      assert(/^[a-f0-9]{40}$/.test(commit), "Missing restored commit");
+    }
+    if (commit !== active.head_sha) return [active.head_sha, commit];
+  }
+  assert.fail("Two distinct successful Admin deliveries are required");
 }

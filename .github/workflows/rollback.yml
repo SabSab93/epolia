@@ -26,6 +26,11 @@ permissions:
   actions: read
   pull-requests: write
 
+# Share a lock with Deployment, separate from the reusable workflow's job locks.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.target == 'prod' && 'admin-delivery-prod' || 'admin-delivery-test') || github.run_id }}
+  queue: max
+
 jobs:
   schema:
     name: Check Admin migrations

@@ -95,7 +95,9 @@ Ouvrir **Actions → Rollback** dans le dépôt concerné, même si le tag stabl
 
 Il faut des droits d’écriture et deux versions vérifiables de la même cible, avec des commits distincts. Actions détermine la version active et la précédente à partir des livraisons réussies. Chercher les étapes `Delivered` dans **Execute Apply**. Un tag seul ne suffit pas. La version précédente doit être un ancêtre de la version active.
 
-**Pour l’Admin**, la preuve `Delivered` contient une empreinte commune des deux images et des migrations en DEV et PROD. Le contrôle **Check Admin migrations** bloque le retour si les historiques de migrations diffèrent ou manquent. Dans ce cas, conserver les données et préparer une correction compatible. En PP, seule l’image du tableau de bord est concernée. Comparer les lignes des deux livraisons avant confirmation.
+**Pour l’Admin**, les livraisons et retours manuels passent dans une file commune pour DEV et PP et dans une autre pour la PROD. En urgence, vérifier les exécutions en attente et annuler toute livraison qui ne doit plus partir, notamment une PROD en attente d’approbation. Ne pas approuver une livraison pour débloquer le rollback.
+
+La preuve `Delivered` contient une empreinte commune des deux images et des migrations en DEV et PROD. Le contrôle **Check Admin migrations** bloque le retour si les historiques de migrations diffèrent ou manquent. Dans ce cas, conserver les données et préparer une correction compatible. En PP, seule l’image du tableau de bord est concernée. Comparer les lignes des deux livraisons avant confirmation.
 
 1. Choisir le dépôt concerné. En PP, revenir uniquement sur l’interface en cause. Si plusieurs composants doivent revenir, rétablir les clients compatibles avant le serveur. Le Back `test` affecte DEV **et** PP, comme le serveur Admin partagé en simulation.
 2. Si vous préférez passer par la PR de release active, copier l’identifiant de livraison du commentaire **Rollback** avant d’ouvrir son lien. Le clic seul ne lance rien. Dans **Run workflow**, sélectionner la branche `main` et choisir le parcours.

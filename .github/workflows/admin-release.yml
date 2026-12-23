@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Keep the release history stable until any manual rollback has finished.
+concurrency:
+  group: admin-delivery-${{ startsWith(github.ref_name, 'v') && 'prod' || 'test' }}
+  queue: max
+
 jobs:
   identify:
     name: Verify tag
@@ -120,9 +125,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    concurrency:
-      group: dry-run-${{ needs.identify.outputs.target == 'pp' && 'dev' || needs.identify.outputs.target }}
-      queue: max
     steps:
       - *checkout
       - name: Require a new approval from a current contributor
