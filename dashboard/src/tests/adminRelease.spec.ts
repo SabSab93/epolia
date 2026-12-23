@@ -39,15 +39,13 @@ beforeAll(() => {
     `#!/usr/bin/env node
 const url = process.argv[3]
 const dev={id:9,run_attempt:1,event:'push',path:'.github/workflows/admin-release.yml',conclusion:'success',head_branch:'dev-v1.0.2-rc0',head_sha:process.env.DEV_COMMIT || process.env.GITHUB_SHA,updated_at:'2026-01-03'}
-const rollback={id:10,event:'workflow_dispatch',path:'.github/workflows/rollback.yml',head_branch:'main',conclusion:'success',run_attempt:1,display_title:"Rollback / dev / apply",updated_at:process.env.RESTORED ? '2026-01-02' : '2026-01-04'}
-const step={name:'Admin server / '+(process.env.DEV_IMAGE || 'sha256:'+'3'.repeat(64)),conclusion:'success'}
+const rollback={id:10,event:'workflow_dispatch',path:'.github/workflows/rollback.yml',head_branch:'main',conclusion:'success',run_attempt:1,display_title:"Rollback / dev / apply",updated_at:'2026-01-02'}
 const old={...dev,id:8,head_sha:process.env.PREVIOUS,head_branch:'dev-v0.0.1-rc0',updated_at:'2026-01-01'}
 function runs(list){console.log(JSON.stringify({workflow_runs:list,total_count:list.length}))}
 if(url.includes('admin-release.yml'))runs([old,{...dev,conclusion:'failure',run_attempt:2}])
 else if(url.endsWith('/runs/9/attempts/1'))console.log(JSON.stringify(dev))
-else if(url.includes('rollback.yml'))runs(process.env.ROLLED_BACK || process.env.RESTORED ? [rollback] : [])
+else if(url.includes('rollback.yml'))runs(process.env.RESTORED ? [rollback] : [])
 else if(url.endsWith('/runs/10/attempts/1/jobs'))console.log(JSON.stringify({jobs:[{name:'rollback / Execute Apply',conclusion:'success',steps:[{name:'Restored dev-v0.0.1-rc0 / sha256:'+'1'.repeat(64)+' / '+process.env.RESTORED,conclusion:'success'}]}]}))
-else if(url.endsWith('/runs/9/attempts/1/jobs'))console.log(JSON.stringify({jobs:[{name:'Execute Apply',conclusion:'success',steps:[step]}]}))
 else process.exit(1)
 `,
     { mode: 0o700 },
@@ -85,7 +83,7 @@ function run(step: string, tag: string, overrides: Record<string, string> = {}) 
     env: {
       ...env,
       PATH: cwd + ':' + env.PATH,
-      SERVER_IMAGE: tag.startsWith('pp-') ? '' : 'sha256:' + '3'.repeat(64),
+      SERVER_IMAGE: 'sha256:' + '3'.repeat(64),
       GITHUB_EVENT_NAME: 'push',
       GITHUB_EVENT_PATH: 'event.json',
       GITHUB_REF: ref,
@@ -107,12 +105,21 @@ function plan(tag: string, options: Record<string, string> = {}) {
   expect(result.status, result.stderr).toBe(0)
   return readFileSync(join(cwd, 'out'), 'utf8').trim().slice(5)
 }
-it.each(['dev-v1.0.2-rc0', 'pp-v1.0.2-rc0'])('automates %s', (tag) => {
-  expect(run('identify', tag).status).toBe(0)
+function expectTarget(tag: string, target: string) {
+  writeFileSync(join(cwd, 'out'), '')
+  const result = run('identify', tag)
+  expect(result.status, result.stderr).toBe(0)
+  expect(readFileSync(join(cwd, 'out'), 'utf8')).toContain('target=' + target + '\n')
+}
+
+it('runs DEV automatically', () => {
+  const tag = 'dev-v1.0.2-rc0'
+  expectTarget(tag, 'dev')
   expect(run('apply', tag, { APPROVED_PLAN: plan(tag) }).status).toBe(0)
 })
 it('requires approval for a stable tag and verifies the plan on retry', () => {
   const tag = 'v1.0.2'
+  expectTarget(tag, 'prod')
   const first = plan(tag)
   expect(run('apply', tag, { APPROVED_PLAN: first }).status).not.toBe(0)
   const approved = { APPROVED_PLAN: first, PROD_APPROVED: 'true' }
@@ -140,17 +147,21 @@ it('rejects invalid tags, unprotected releases, a moved tag or a different build
   }
 })
 
-it('checks the shared DEV candidate again and never replaces the PP server', () => {
-  const tag = 'pp-v1.0.2-rc0'
+it('refuses PP tags and rollback requests', () => {
+  for (const step of ['identify', 'plan', 'apply']) {
+    expect(run(step, 'pp-v1.0.2-rc0').stderr).toContain('Invalid Admin tag')
+  }
+  const result = spawnSync(process.execPath, [resolve('../scripts/check-admin-rollback.mjs')], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...env, TARGET: 'pp' },
+  })
+  expect(result.stderr).toContain('Invalid Admin rollback target')
+})
+
+it('invalidates a DEV plan after an API change', () => {
+  const tag = 'dev-v1.0.2-rc0'
   const approved = { APPROVED_PLAN: plan(tag) }
-  const changes: Record<string, string>[] = [
-    { DEV_COMMIT: 'other' },
-    { DEV_IMAGE: 'sha256:' + '4'.repeat(64) },
-    { ROLLED_BACK: 'true' },
-    { SERVER_IMAGE: 'sha256:' + '5'.repeat(64) },
-  ]
-  for (const change of changes)
-    expect(run('apply', tag, { ...approved, ...change }).status).not.toBe(0)
   const path = join(cwd, 'scripts/simulated-api.json')
   const original = readFileSync(path, 'utf8')
   try {

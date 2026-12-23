@@ -12,10 +12,10 @@ test('health reveals only status and unknown operations are denied', async () =>
   await app.get('/api/proxy?url=https://example.invalid').expect(404);
 });
 
-test('DEV and PP share the same business API', () => {
+test('DEV uses the business API and PP is rejected', () => {
   const dev = readConfig({ ADMIN_ENV: 'dev' });
   assert.equal(dev.businessApi, 'https://epolia-api-dev.onrender.com');
-  assert.equal(readConfig({ ADMIN_ENV: 'pp' }).businessApi, dev.businessApi);
+  assert.throws(() => readConfig({ ADMIN_ENV: 'pp' }), /Invalid ADMIN_ENV/);
   assert.notEqual(readConfig({}).businessApi, dev.businessApi);
 });
 
@@ -25,7 +25,7 @@ test('invalid configuration fails without exposing its contents', () => {
   }
   assert.throws(() => readConfig({ ADMIN_ENV: 'prod' }), /Invalid ADMIN_ENV/);
   assert.throws(
-    () => readConfig({ ADMIN_ENV: 'pp', BUSINESS_API_URL: 'sensitive' }),
+    () => readConfig({ ADMIN_ENV: 'dev', BUSINESS_API_URL: 'sensitive' }),
     { message: 'Invalid BUSINESS_API_URL for this environment' },
   );
 });

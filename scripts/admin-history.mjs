@@ -10,7 +10,7 @@ function read(path) {
 }
 
 // An older run can finish last. A failed retry can hide its successful Apply.
-export function recent(target, rollback = false) {
+function recent(target, rollback = false) {
   const file = rollback ? "rollback.yml" : "admin-release.yml";
   const event = rollback ? "workflow_dispatch" : "push";
   const prefix = target === "prod" ? "v" : target + "-v";
@@ -44,35 +44,7 @@ export function recent(target, rollback = false) {
       "Incomplete delivery history",
     );
   }
-  results.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
-  assert(
-    !results[1] || results[0].updated_at !== results[1].updated_at,
-    "Ambiguous delivery order",
-  );
   return results;
-}
-
-export function sharedServer(tag, commit) {
-  const [dev] = recent("dev");
-  assert(
-    dev &&
-      dev.head_branch === tag.replace(/^pp-/, "dev-") &&
-      dev.head_sha === commit,
-    "PP requires the same candidate as the latest successful DEV delivery",
-  );
-  const [rollback] = recent("dev", true);
-  assert(
-    !rollback || Date.parse(rollback.updated_at) < Date.parse(dev.updated_at),
-    "Confirm DEV again after a simulated rollback",
-  );
-  const apply = successfulApply(dev);
-  const step = apply?.steps.find(
-    (item) =>
-      item.name.startsWith("Admin server / ") && item.conclusion === "success",
-  );
-  const image = step?.name.slice("Admin server / ".length);
-  assert(/^sha256:[a-f0-9]{64}$/.test(image), "Missing DEV server image");
-  return { image, delivery: dev.id + "." + dev.run_attempt };
 }
 
 function successfulApply(run) {

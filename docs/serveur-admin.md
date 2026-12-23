@@ -26,7 +26,7 @@ La réponse attendue est `{"status":"ok"}`. Ce contrôle vérifie que le process
 
 Le serveur écoute sur `127.0.0.1`, port `3001` par défaut. Pour changer le port, définir `PORT` dans `server/.env`. Ne placer aucune donnée confidentielle dans le client Vue.
 
-`ADMIN_ENV` vaut `local` par défaut. L’API métier locale est `http://127.0.0.1:3000`. Les valeurs `dev` et `pp` désignent la même API DEV sur Render. Une cible `BUSINESS_API_URL` contradictoire empêche le démarrage. La PROD reste simulée.
+`ADMIN_ENV` vaut `local` par défaut. L’API métier locale est `http://127.0.0.1:3000`. La valeur `dev` désigne l’API métier DEV sur Render. Une cible `BUSINESS_API_URL` contradictoire empêche le démarrage. La PROD reste simulée.
 
 ## Vérifier la modification
 
@@ -49,7 +49,7 @@ Le script requiert `psql`, crée les rôles et les données fictives, vérifie l
 
 Seul `admin_migrator` possède le schéma et utilise `ADMIN_MIGRATION_URL`. Le serveur utilise `ADMIN_DATABASE_URL` avec `admin_runtime`, qui ne peut ni modifier le schéma ni changer les mots de passe. Le compte public ne reçoit aucun droit sur `admin`.
 
-Pour la future mise en service, reproduire la séparation des rôles et vérifier les droits effectifs sur les tables métier. DEV et PP partageront l’espace de test. Seule la livraison DEV pourra appliquer une migration après validation. La PROD aura sa propre base, ses propres rôles et ses propres secrets. Les connexions hors de la base locale sont bloquées dans cette version.
+Pour la future mise en service, reproduire la séparation des rôles et vérifier les droits effectifs sur les tables métier. Prévoir une base Supabase Admin par environnement, avec des rôles et des secrets distincts pour la DEV et la PROD. Valider chaque migration avant de l’appliquer. Les connexions hors de la base locale sont bloquées dans cette version.
 
 ## Sessions internes
 

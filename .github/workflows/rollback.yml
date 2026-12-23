@@ -13,12 +13,12 @@ on:
         description: Site to simulate
         required: true
         type: choice
-        options: [dev, pp, prod]
+        options: [dev, prod]
       delivery:
         description: Delivery ID — leave blank for direct rollback, enter only when using a PROD release PR
         type: string
       confirmation:
-        description: Confirmation for DEV or PP only — leave empty for Plan, then enter the code to confirm
+        description: Confirmation for DEV only — leave empty for Plan, then enter the code to confirm
         type: string
 
 permissions:
@@ -34,7 +34,7 @@ concurrency:
 jobs:
   schema:
     name: Check Admin migrations
-    if: github.event_name == 'workflow_dispatch' && inputs.target != 'pp'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -55,7 +55,7 @@ jobs:
     needs: schema
     if: >-
       !cancelled() &&
-      ((github.event_name == 'workflow_dispatch' && (inputs.target == 'pp' || needs.schema.result == 'success')) ||
+      ((github.event_name == 'workflow_dispatch' && needs.schema.result == 'success') ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
     uses: SabSab93/epolia-back/.github/workflows/rollback.yml@bb152d739db985c3b8ddb9226c9aca06c2577a45
     with:

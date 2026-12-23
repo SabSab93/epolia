@@ -33,12 +33,12 @@ Ne marquer que le dépôt modifié. Les déploiements automatiques existants sur
 | --- | --- | --- | --- | --- |
 | [Back · Deployment](https://github.com/SabSab93/epolia-back/actions/workflows/release-tag.yml) | `test-228-rc0` ou `test-nom-de-feature` | `test-228-rc1` | `v1.0.0-rc0` en DEV | `v1.0.0` |
 | [Front · Deployment](https://github.com/SabSab93/epolia-front/actions/workflows/web-release.yml) | `dev-228-rc0` | `dev-228-rc1` | `pp-v0.1.0-rc0` en PP | `v0.1.0` |
-| [Admin · Deployment](https://github.com/SabSab93/epolia/actions/workflows/admin-release.yml) | `dev-v0.1.0-rc0` | `dev-v0.1.0-rc1` | `pp-v0.1.0-rc0` en PP | `v0.1.0` |
+| [Admin · Deployment](https://github.com/SabSab93/epolia/actions/workflows/admin-release.yml) | `dev-v0.1.0-rc0` | `dev-v0.1.0-rc1` | — | `v0.1.0` |
 
 **Attention avant de pousser.** Un tag PP Front peut réellement publier sur le [site Vercel protégé](https://epolia-pp.vercel.app). Le Back peut réellement publier une image dans GHCR. Les bascules Back, Admin et Front DEV par tag restent simulées. Aucun tag ne distribue l’application mobile.
 
-1. Partir d’une branche déjà poussée et d’un commit testé. Pour DEV et PP d’une même correction, garder le même commit. Utiliser uniquement des minuscules. Pour corriger un candidat PP, incrémenter `rc0` en `rc1`. Après une stable `v0.1.0`, préparer une nouvelle version, par exemple `v0.1.1`.
-2. Pour une stable protégée, viser le sommet de `release/vX.Y.Z` dans le dépôt concerné. Back et Admin acceptent aussi le sommet de `main`. Les mêmes règles de sommet s’appliquent au candidat Back `vX.Y.Z-rcN`. La PP reste facultative.
+1. Partir d’une branche déjà poussée et d’un commit testé. Pour le Front DEV et PP d’une même correction, garder le même commit. Utiliser uniquement des minuscules. Pour corriger un candidat PP, incrémenter `rc0` en `rc1`. Après une stable `v0.1.0`, préparer une nouvelle version, par exemple `v0.1.1`.
+2. Pour une stable protégée, viser le sommet de `release/vX.Y.Z` dans le dépôt concerné. Back et Admin acceptent aussi le sommet de `main`. Les mêmes règles de sommet s’appliquent au candidat Back `vX.Y.Z-rcN`. Seul le Front dispose d’une PP, facultative.
 3. Pour Front PP/PROD et Admin, faire correspondre la version du tag à `package.json` et aux deux entrées de `package-lock.json` (`version` et `packages[""].version`), sous `dashboard/` pour Admin. Le tag DEV Front indique le numéro d’issue. Le Back ne compare pas le tag à `package.json`. Pour tout build Front, vérifier aussi `versionName` dans `android/app/build.gradle` et augmenter `versionCode` à chaque changement de version ou distribution Android.
 
 Dans le dépôt choisi, remplacer le tag ci-dessous par **un seul** exemple adapté. Vérifier la branche, l’absence de modifications et le commit. Si le tag existe déjà sur GitHub, arrêter. Ne jamais le déplacer ou le supprimer.
@@ -65,7 +65,7 @@ Dans **Actions**, ouvrir l’exécution du tag. **Verify tag** contrôle la réf
 
 Pour la PP Front, Vercel reçoit les fichiers compilés. Retrouver leur identifiant sous **Build Docker → Save the compiled PP site**. GitHub conserve cet artefact un jour.
 
-- **DEV et PP** passent automatiquement à **Execute Apply** si le plan réussit. Vérifier la cible avant de pousser.
+- La **DEV** passe automatiquement à **Execute Apply** si le plan réussit. La **PP du Front** suit la même règle. Vérifier la cible avant de pousser.
 - **PROD simulée** attend une confirmation. Si tout correspond, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. En cas de doute, refuser. Aucun hébergeur PROD n’est activé.
 - **Évolution commune** — livrer d’abord une API compatible avec les interfaces en service et les mobiles installés. Vérifier cette API, puis livrer séparément les interfaces qui en ont besoin. Si une interface échoue, contrôler ce qui est resté en service avant de choisir un repli.
 
@@ -76,13 +76,14 @@ Dans le ticket GitHub, noter date, dépôt, cible, lien Actions, tag, commit, id
 | Où regarder | Contrôle à faire |
 | --- | --- |
 | Front | Recharger le site, passer la protection Vercel en PP. Lire la version sous la déconnexion ou dans `meta[name="application-version"]`. Rapprocher le déploiement Vercel du commit et du journal `[web]` pour distinguer deux essais de même version. Ouvrir la liste puis une fiche. |
-| Back | Relever chez l’hébergeur le commit actif et, si disponible, l’empreinte de l’image. Comparer au résumé Actions. `GET /api/health` vérifie la disponibilité uniquement. Tester `/api/student-profiles` depuis DEV et PP, l’origine CORS de chaque site et `/api/auth/me` avec un compte fictif. |
+| Back | Relever chez l’hébergeur le commit actif et, si disponible, l’empreinte de l’image. Comparer au résumé Actions. `GET /api/health` vérifie la disponibilité uniquement. Tester `/api/student-profiles` depuis le Front DEV et PP, l’origine CORS de chaque site et `/api/auth/me` avec un compte fictif. |
 | Admin | Dans **Execute Plan**, relever le commit commun et les deux images. Dans **Execute Apply**, vérifier les lignes `Admin dashboard`, `Admin server` et `Delivered`. Les hébergeurs et l’API métier restent simulés. Pour la connexion, suivre le [guide local](docs/serveur-admin.md). |
 
 ### Livrer une version Admin
 
+L’Admin a deux cibles, **DEV** pour les essais et **PROD** pour la version stable. Le tableau de bord et le serveur suivent la même version. Les deux livraisons restent simulées. À terme, chaque environnement aura une seule adresse Vercel pour le tableau de bord et son API `/api`, avec un projet Supabase Admin dédié. Le lancement local ne nécessite aucune adresse publique.
+
 - **DEV** — pour `dev-v0.1.0-rc0`, les deux images utilisent la version de `dashboard/package.json` et le même commit. Le contrôle qualité vérifie les migrations de `server/prisma/migrations` dans une base jetable. Aucune migration ne touche une base partagée. Les images restent sur le runner.
-- **PP** — après une DEV réussie, reprendre exactement son commit et son numéro de candidat, ici `pp-v0.1.0-rc0`. La PP reconstruit uniquement le tableau de bord. Elle vérifie deux fois la livraison DEV du serveur et les données de test de l’API. Une nouvelle livraison, un rollback DEV plus récent ou une différence entre le plan et la confirmation bloque la PP. Vérifier la dernière DEV avant de reprendre la recette.
 - **PROD simulée** — vérifier les deux images et les migrations avant de confirmer manuellement. La version `v0.1.0` sert d’exemple. Une version dont les besoins API sont inconnus reste bloquée.
 
 Le fichier [simulated-api.json](scripts/simulated-api.json) reprend les données fictives de compatibilité du [Back](https://github.com/SabSab93/epolia-back/blob/main/tests/ci/fixtures/api-deployments.json). Vérifier ensemble les deux listes de besoins à chaque nouvelle version. Ce contrôle ne mesure pas l’état de Render. Avant une ouverture réelle, il restera à lire les versions effectivement servies et à conserver les images hors du runner.
@@ -95,18 +96,18 @@ Ouvrir **Actions → Rollback** dans le dépôt concerné, même si le tag stabl
 
 Il faut des droits d’écriture et deux versions vérifiables de la même cible, avec des commits distincts. Actions détermine la version active et la précédente à partir des livraisons réussies. Chercher les étapes `Delivered` dans **Execute Apply**. Un tag seul ne suffit pas. La version précédente doit être un ancêtre de la version active.
 
-**Pour l’Admin**, les livraisons et retours manuels passent dans une file commune pour DEV et PP et dans une autre pour la PROD. En urgence, vérifier les exécutions en attente et annuler toute livraison qui ne doit plus partir, notamment une PROD en attente d’approbation. Ne pas approuver une livraison pour débloquer le rollback.
+**Pour l’Admin**, les livraisons et retours manuels partagent une file par environnement. La DEV et la PROD restent indépendantes. En urgence, vérifier les exécutions en attente et annuler toute livraison qui ne doit plus partir, notamment une PROD en attente d’approbation. Ne pas approuver une livraison pour débloquer le rollback.
 
-La preuve `Delivered` contient une empreinte commune des deux images et des migrations en DEV et PROD. Le contrôle **Check Admin migrations** bloque le retour si les historiques de migrations diffèrent ou manquent. Dans ce cas, conserver les données et préparer une correction compatible. En PP, seule l’image du tableau de bord est concernée. Comparer les lignes des deux livraisons avant confirmation.
+La preuve `Delivered` contient une empreinte commune des deux images et des migrations en DEV et PROD. Le contrôle **Check Admin migrations** bloque le retour si les historiques de migrations diffèrent ou manquent. Dans ce cas, conserver les données et préparer une correction compatible. Comparer les lignes des deux livraisons avant confirmation.
 
-1. Choisir le dépôt concerné. En PP, revenir uniquement sur l’interface en cause. Si plusieurs composants doivent revenir, rétablir les clients compatibles avant le serveur. Le Back `test` affecte DEV **et** PP, comme le serveur Admin partagé en simulation.
+1. Choisir le dépôt concerné. En PP, seul le Front est concerné. Si plusieurs composants doivent revenir, rétablir les clients compatibles avant le serveur. Le Back `test` dessert le Front DEV et PP ainsi que l’Admin DEV.
 2. Si vous préférez passer par la PR de release active, copier l’identifiant de livraison du commentaire **Rollback** avant d’ouvrir son lien. Le clic seul ne lance rien. Dans **Run workflow**, sélectionner la branche `main` et choisir le parcours.
    - **PROD simulée depuis Actions, avec ou sans PR** — choisir `prod`. Laisser **Delivery ID** et **Confirmation** vides. Aucun tag à saisir ni à créer.
    - **PROD simulée depuis le raccourci d’une PR** — choisir `prod`, coller l’identifiant de livraison dans **Delivery ID** et laisser **Confirmation** vide. Ne pas saisir le numéro de PR.
-   - **DEV ou PP** — choisir `dev` ou `pp` pour Front et Admin, `test` pour Back. Laisser **Delivery ID** et **Confirmation** vides.
+   - **DEV (tous les dépôts) ou PP (Front uniquement)** — choisir `dev` pour l’Admin, `test` pour le Back, `dev` ou `pp` pour le Front. Laisser **Delivery ID** et **Confirmation** vides.
 3. Lancer **Run workflow** puis lire **Execute Plan**. En PROD, vérifier la mention `Direct Actions run` ou le numéro de la PR attendue. Comparer `Active` et `Restore`, les empreintes, les commits du lien **Review** et la compatibilité des clients. Arrêter si les preuves manquent, si une fonction requise disparaît ou si l’historique des migrations Prisma diffère.
 4. Confirmer le plan. Le workflow revérifie les droits et le plan avant la bascule simulée.
-   - **DEV ou PP** — relancer **Run workflow** avec le même compte, sur `main`, pour la même cible et coller le code du plan dans **Confirmation**.
+   - **DEV (tous les dépôts) ou PP (Front uniquement)** — relancer **Run workflow** avec le même compte, sur `main`, pour la même cible et coller le code du plan dans **Confirmation**.
    - **PROD simulée** — dans cette même exécution, ouvrir **Review deployments → prod-simulation → Approve and deploy**. Si la livraison ou le plan a changé, ne pas confirmer et repartir d’un nouveau plan.
 5. Vérifier `Restored` dans **Execute Apply** et consigner le résultat simulé. Aucun autre rollback de cette cible n’est possible avant une nouvelle livraison réussie.
 
@@ -138,7 +139,6 @@ Depuis la racine du [Back](https://github.com/SabSab93/epolia-back), dépendance
 node scripts/simulate-client-release.mjs test DEV 0.2.0
 node scripts/simulate-client-release.mjs test Admin 0.2.0
 node scripts/simulate-pp-check.mjs Front 0.2.0
-node scripts/simulate-pp-check.mjs Admin 0.2.0
 npm test -- --runInBand tests/ci/api-deployment-plan.spec.ts tests/ci/rollback.spec.ts
 node --test tests/ci/release-rollback.test.mjs
 node scripts/simulate-rollback.mjs start
@@ -160,11 +160,11 @@ Versions observées **en simulation** le 23 décembre 2026. Chaque scénario par
 
 | Essai | Résultat et blocage vérifié |
 | --- | --- |
-| Front seul | DEV `0.1.0` → `0.2.0`, API `v0.0.1-rc0`, PP et Admin `0.1.0`. La PROD fictive refuse `0.2.0` faute de `directory.map` et garde `0.1.0`. |
+| Front seul | DEV `0.1.0` → `0.2.0`, API `v0.0.1-rc0`, Front PP et Admin DEV `0.1.0`. La PROD fictive refuse `0.2.0` faute de `directory.map` et garde `0.1.0`. |
 | Back seul | `v0.0.1-rc0` → `test-223-rc0`, image candidate vérifiée, interfaces `0.1.0` inchangées. Une migration non revue bloque le plan. |
-| Admin seul | `0.1.0` → `0.2.0`, Front DEV et PP `0.1.0`, API `v0.0.1-rc0`. Les deux recettes PP indépendantes en `0.2.0` réussissent. |
+| Admin seul | `0.1.0` → `0.2.0`, Front DEV et PP `0.1.0`, API `v0.0.1-rc0`. La recette du Front PP en `0.2.0` réussit séparément. |
 | Évolution coordonnée | Front DEV `0.3.0` refusé avant l’API `test-223-rc0`, accepté après vérification. Si l’interface échoue, l’API vérifiée reste en place avec le Front `0.1.0`. |
-| Incident HTTP 500 | Retour API bloqué par `directory.filters`. Front DEV `0.3.0` → `0.1.0`, puis API `v0.0.2-rc0` → `v0.0.1-rc0`. Santé, liste, compte, Front et Admin DEV/PP vérifiés. Une archive vide est refusée et la restauration isolée conserve les données plus récentes de la source. |
+| Incident HTTP 500 | Retour API bloqué par `directory.filters`. Front DEV `0.3.0` → `0.1.0`, puis API `v0.0.2-rc0` → `v0.0.1-rc0`. Contrôles réussis sur la santé de l’API, la liste, le compte, le Front (DEV et PP) et l’Admin (DEV). Une archive vide est refusée et la restauration isolée conserve les données plus récentes de la source. |
 | [PROD depuis Actions sans PR](https://github.com/SabSab93/epolia-back/actions/runs/51359679269) | Dans chacun des trois dépôts simulés, `v0.2.0` → `v0.1.0` après validation manuelle. Refus sans approbation ou si une autre livraison intervient après le plan. Les réponses GitHub sont fictives. |
 
 ## Avant toute activation réelle
