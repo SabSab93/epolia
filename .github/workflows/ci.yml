@@ -16,6 +16,17 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:14-alpine
+        env:
+          POSTGRES_DB: epolia_admin_test
+          POSTGRES_PASSWORD: only-in-tests
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d epolia_admin_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: dashboard
@@ -37,10 +48,16 @@ jobs:
         working-directory: server
         run: |
           npm ci
+          npm run prisma:generate
           npm run typecheck
           npm run lint
           npm test
           npm run build
+      - name: Verify the isolated Admin database
+        working-directory: server
+        env:
+          TEST_PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: bash tests/integration/database.sh
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint

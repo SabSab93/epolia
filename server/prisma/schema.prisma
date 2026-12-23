@@ -1,0 +1,57 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["admin"]
+}
+
+enum Permission {
+  PROJECT
+  MARKETING
+  STUDENT_RECORDS
+  SERVICES
+  REPORTS
+  FULL
+
+  @@schema("admin")
+}
+
+model Account {
+  id             String   @id @default(uuid()) @db.Uuid
+  email          String   @unique @db.VarChar(254)
+  passwordHash   String   @map("password_hash")
+  secondFactor   String   @map("second_factor")
+  lastStep       Int?     @map("last_step")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  permissions    Grant[]
+  sessions       Session[]
+
+  @@map("accounts")
+  @@schema("admin")
+}
+
+model Grant {
+  accountId  String     @map("account_id") @db.Uuid
+  permission Permission
+  account    Account    @relation(fields: [accountId], references: [id])
+
+  @@id([accountId, permission])
+  @@map("permissions")
+  @@schema("admin")
+}
+
+model Session {
+  tokenHash  String    @id @map("token_hash") @db.Char(64)
+  accountId  String    @map("account_id") @db.Uuid
+  expiresAt  DateTime  @map("expires_at")
+  verified   Boolean   @default(false)
+  account    Account   @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+  @@index([expiresAt])
+  @@map("sessions")
+  @@schema("admin")
+}

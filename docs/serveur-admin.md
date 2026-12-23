@@ -7,6 +7,7 @@ Depuis la racine du dépôt, ouvrir un premier terminal.
 ```sh
 cd server
 npm ci
+npm run prisma:generate
 npm run dev
 ```
 
@@ -30,3 +31,22 @@ Le serveur écoute sur `127.0.0.1`, port `3001` par défaut. Pour changer le por
 ## Vérifier la modification
 
 Dans `server/`, exécuter `npm run typecheck`, `npm run lint`, `npm test` et `npm run build`. Le workflow **Quality Check** vérifie le serveur et le tableau de bord sur les PR et sur `main`. Pour les tags, **Deployment** réutilise ces contrôles sur le même commit.
+
+## Base Admin isolée
+
+Les comptes, les sessions et les habilitations sont dans le schéma PostgreSQL `admin`. L’adresse est unique dans ce schéma. L’API publique garde ses propres comptes. Une adresse commune ne transfère aucun accès.
+
+Après `npm ci`, lancer `npm run prisma:generate` dans `server/`. Pour tester les migrations, partir d’un PostgreSQL 14 **neuf et jetable**. Avec Docker disponible, exécuter ces commandes depuis `server/`.
+
+```sh
+docker run --name epolia-admin-test --rm -d -p 127.0.0.1:55432:5432 -e POSTGRES_DB=epolia_admin_test -e POSTGRES_PASSWORD=only-in-tests postgres:14-alpine
+docker exec epolia-admin-test pg_isready -U postgres -d epolia_admin_test
+# Attendre que le serveur accepte les connexions avant la suite.
+TEST_PG_PORT=55432 bash tests/integration/database.sh
+```
+
+Le script requiert `psql`, crée les rôles et les données fictives, vérifie les refus de lecture et d’écriture, puis rejoue la migration sans perdre les comptes. Les mots de passe du script sont réservés au test isolé. Fermer cette instance jetable avec `docker stop epolia-admin-test` une fois les essais terminés.
+
+Seul `admin_migrator` possède le schéma et utilise `ADMIN_MIGRATION_URL`. Le serveur utilise `ADMIN_DATABASE_URL` avec `admin_runtime`, qui ne peut ni modifier le schéma ni changer les mots de passe. Le compte public ne reçoit aucun droit sur `admin`.
+
+Pour la future mise en service, reproduire la séparation des rôles et vérifier les droits effectifs sur les tables métier. DEV et PP partageront l’espace de test. Seule la livraison DEV pourra appliquer une migration après validation. La PROD aura sa propre base, ses propres rôles et ses propres secrets. Les connexions hors de la base locale sont bloquées dans cette version.
