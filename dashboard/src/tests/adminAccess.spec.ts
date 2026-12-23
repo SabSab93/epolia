@@ -53,7 +53,7 @@ it('requires both steps and keeps only marketing links until logout', async () =
   expect(app.find('nav').exists()).toBe(false)
   expect(api.mock.calls.at(-1)).toMatchObject([
     '/api/admin/session',
-    { method: 'DELETE', credentials: 'omit' },
+    { method: 'DELETE', mode: 'same-origin', credentials: 'same-origin' },
   ])
   expect(api.mock.calls.every(([url]) => url.startsWith('/api/admin/'))).toBe(true)
 })

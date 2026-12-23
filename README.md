@@ -4,6 +4,8 @@ Ce dépôt réunit le pilotage du projet, le tableau de bord Admin et le [guide 
 
 ## Epolia Admin
 
+[Ouvrir la DEV protégée](https://epolia-admin-dev-sabristis-projects.vercel.app/administration/connexion) · [Comprendre les connexions entre les applications](docs/serveur-admin.md)
+
 Le [tableau de bord local](dashboard/README.md) affiche un sprint et des livrables de démonstration. Pour le démarrer depuis la racine du dépôt :
 
 ```sh

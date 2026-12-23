@@ -12,5 +12,6 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/prisma/supabase-ca.crt ./prisma/supabase-ca.crt
 USER node
 CMD ["node", "dist/server.js"]

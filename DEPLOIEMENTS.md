@@ -77,11 +77,15 @@ Dans le ticket GitHub, noter date, dépôt, cible, lien Actions, tag, commit, id
 | --- | --- |
 | Front | Recharger le site, passer la protection Vercel en PP. Lire la version sous la déconnexion ou dans `meta[name="application-version"]`. Rapprocher le déploiement Vercel du commit et du journal `[web]` pour distinguer deux essais de même version. Ouvrir la liste puis une fiche. |
 | Back | Relever chez l’hébergeur le commit actif et, si disponible, l’empreinte de l’image. Comparer au résumé Actions. `GET /api/health` vérifie la disponibilité uniquement. Tester `/api/student-profiles` depuis le Front DEV et PP, l’origine CORS de chaque site et `/api/auth/me` avec un compte fictif. |
-| Admin | Dans **Execute Plan**, relever le commit commun et les deux images. Dans **Execute Apply**, vérifier les lignes `Admin dashboard`, `Admin server` et `Delivered`. Les hébergeurs et l’API métier restent simulés. Pour la connexion, suivre le [guide local](docs/serveur-admin.md). |
+| Admin | Dans **Execute Plan**, relever le commit commun et les deux images. Dans **Execute Apply**, vérifier les lignes `Admin dashboard`, `Admin server` et `Delivered`. Le tag simule la livraison. Pour la DEV réellement servie, vérifier l’alias dans Vercel et suivre le [guide du serveur](docs/serveur-admin.md#dev-hébergée). |
 
 ### Livrer une version Admin
 
-L’Admin a deux cibles, **DEV** pour les essais et **PROD** pour la version stable. Le tableau de bord et le serveur suivent la même version. Les deux livraisons restent simulées. À terme, chaque environnement aura une seule adresse Vercel pour le tableau de bord et son API `/api`, avec un projet Supabase Admin dédié. Le lancement local ne nécessite aucune adresse publique.
+L’Admin dispose d’une [DEV protégée sur Vercel](https://epolia-admin-dev-sabristis-projects.vercel.app/administration/connexion) et d’une PROD simulée. La DEV sert le tableau de bord et son serveur sous une seule adresse, avec une base Supabase dédiée. Les tags et les rollbacks GitHub Actions restent des simulations. Ils ne déplacent pas l’adresse DEV.
+
+Pour publier une nouvelle DEV après accord, partir du commit testé dans une copie propre du dépôt. Depuis la racine, vérifier que le projet lié est `epolia-admin-dev`, puis exécuter `vercel deploy --environment preview`. Ouvrir la prévisualisation protégée et contrôler la page de connexion et `/api/health`. Après validation, utiliser `vercel alias set URL_DE_LA_PREVISUALISATION epolia-admin-dev-sabristis-projects.vercel.app`. Vérifier dans une fenêtre privée que Vercel demande une connexion. Pour revenir à une version compatible, contrôler d’abord les migrations, puis réaffecter le même alias à la prévisualisation validée précédente après accord. Conserver la base telle quelle.
+
+**Simulations avec les tags**
 
 - **DEV** — pour `dev-v0.1.0-rc0`, les deux images utilisent la version de `dashboard/package.json` et le même commit. Le contrôle qualité vérifie les migrations de `server/prisma/migrations` dans une base jetable. Aucune migration ne touche une base partagée. Les images restent sur le runner.
 - **PROD simulée** — vérifier les deux images et les migrations avant de confirmer manuellement. La version `v0.1.0` sert d’exemple. Une version dont les besoins API sont inconnus reste bloquée.

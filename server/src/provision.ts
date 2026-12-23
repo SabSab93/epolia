@@ -1,12 +1,15 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
-import { assertLocalDatabase } from './config/database.ts';
+import { adminDatabaseUrl } from './config/database.ts';
 import { enroll } from './modules/auth/enrollment.ts';
 import { factorKey } from './modules/auth/factor.ts';
 
 async function main() {
-  const url = process.env.ADMIN_MIGRATION_URL ?? '';
-  assertLocalDatabase(url, 'admin_migrator');
+  const url = adminDatabaseUrl(
+    process.env.ADMIN_MIGRATION_URL ?? '',
+    'admin_migrator',
+    process.env,
+  );
   if (process.stdin.isTTY)
     throw new Error('Provide input through a private pipe');
   const db = new PrismaClient({

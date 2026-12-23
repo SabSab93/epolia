@@ -35,7 +35,9 @@ export async function requestApi(
     headers,
     method,
     body: body ? JSON.stringify(body) : undefined,
-    credentials: 'omit',
+    // Vercel checks its own cookie before the Admin API checks the bearer token.
+    mode: 'same-origin',
+    credentials: 'same-origin',
     cache: 'no-store',
     redirect: 'error',
     signal,
