@@ -1,8 +1,6 @@
 # Epolia
 
-Repository transversal de pilotage du projet **Epolia**.
-
-Ce repository ne contient pas le code applicatif du backend, du frontend ou de la documentation technique. Il sert de point central pour le **pilotage projet**, le **dashboard de suivi des sprints** et la future agrégation des données GitHub.
+Ce dépôt réunit le pilotage du projet, le tableau de bord Admin et le [guide des déploiements et des rollbacks](DEPLOIEMENTS.md) du Front, du Back et de l’Admin.
 
 ## Epolia Admin
 
