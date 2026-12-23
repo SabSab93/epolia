@@ -6,7 +6,7 @@
 
 | Workflow | Quand intervient-il ? |
 | --- | --- |
-| **Quality Check** | Vérifie le code du Front et du Back sur les PR et sur `main`. L’Admin exécute ses contrôles dans **Deployment**. |
+| **Quality Check** | Vérifie le code, lance les tests et compile le projet sur les PR et sur `main` dans les trois dépôts. **Deployment** réutilise ces contrôles sur le commit du tag. |
 | **Deployment** | Démarre quand on pousse un tag. La PP Front peut être publiée sur Vercel. La PROD reste simulée. |
 | **Release PR Automation** | Signale les changements d’une PR de release, par exemple `release/v1.0.0` vers `main`. Une PR ordinaire est ignorée. |
 | **Rollback** | Ouvrir ce workflow pour [revenir à la version précédente](#préparer-le-rollback) à partir des livraisons vérifiées. La restauration reste simulée. |
