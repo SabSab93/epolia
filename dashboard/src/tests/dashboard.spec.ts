@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createWebHistory } from 'vue-router'
+import { mockAdmin, submitLogin } from '@/tests/adminFixture'
 import App from '@/App.vue'
 import DeliverableCard from '@/domains/dashboard/components/DeliverableCard.vue'
 import { createAdminRouter } from '@/router'
@@ -10,14 +11,17 @@ afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 async function openPage(path = '/', history = createMemoryHistory()) {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  mockAdmin()
   const router = createAdminRouter(history)
   await router.push(path)
   await router.isReady()
   app = mount(App, { attachTo: document.body, global: { plugins: [router] } })
+  await submitLogin(app)
   return { page: app, router }
 }
 

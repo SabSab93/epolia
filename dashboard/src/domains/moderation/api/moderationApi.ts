@@ -68,8 +68,8 @@ export async function listSuggestions(
   return data
 }
 
-export async function loadModerationCatalog(signal: AbortSignal) {
-  const data = await requestJson('/api/education-catalog/candidates', signal)
+export async function loadModerationCatalog(token: string, signal: AbortSignal) {
+  const data = await requestJson(`${suggestionsPath}/catalog`, signal, { token })
   if (!Array.isArray(data) || !data.every(isCatalogService)) throw new Error('Catalogue invalide')
   return data
 }

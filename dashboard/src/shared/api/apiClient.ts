@@ -14,7 +14,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 interface IApiRequestOptions {
   token?: string
   body?: object
-  method?: 'GET' | 'POST' | 'PATCH'
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   accept?: string
 }
 

@@ -1,7 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { expiredSessionMessage, type AdminSessionTypes } from '@/domains/auth/adminSession'
-import { adminLoginPath } from '@/domains/navigation/spaces'
 import {
   fetchStudentDocument,
   getStudentVerification,
@@ -42,8 +40,6 @@ function isReviewable(item: IStudentVerificationDto) {
 type DocumentActionTypes = 'download' | 'review'
 
 export function useStudentVerifications(session: AdminSessionTypes) {
-  const route = useRoute()
-  const router = useRouter()
   const requests = new AbortController()
   const { signal } = requests
   const items = ref<IStudentVerificationDto[]>([])
@@ -101,17 +97,14 @@ export function useStudentVerifications(session: AdminSessionTypes) {
       items.value = []
       notice.value = ''
       clearSelection()
-      void router.replace({ path: adminLoginPath, query: { redirect: route.fullPath } })
     },
     { flush: 'sync', immediate: true },
   )
 
   onMounted(() => {
-    document.addEventListener('visibilitychange', session.token)
     void loadQueue()
   })
   onBeforeUnmount(() => {
-    document.removeEventListener('visibilitychange', session.token)
     requests.abort()
   })
 
@@ -134,7 +127,10 @@ export function useStudentVerifications(session: AdminSessionTypes) {
         focus('verification-queue-heading')
         return true
       }
-      session.signOut('Ce compte n’a plus accès aux justificatifs étudiants.')
+      clearSelection()
+      items.value = []
+      queueError.value = 'Accès aux justificatifs refusé.'
+      void session.refresh()
       return true
     }
     return false
@@ -160,7 +156,10 @@ export function useStudentVerifications(session: AdminSessionTypes) {
       cursor.value = page.nextCursor
     } catch (error) {
       if (signal.aborted || handleAccessError(error)) return
-      queueError.value = 'La liste n’a pas pu être chargée.'
+      queueError.value =
+        error instanceof ApiError && error.code === 'BUSINESS_API_PENDING'
+          ? 'Dossiers indisponibles. Le raccordement au serveur métier est en attente.'
+          : 'La liste n’a pas pu être chargée.'
     } finally {
       if (!signal.aborted) loadingQueue.value = false
     }

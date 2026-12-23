@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createMemoryHistory } from 'vue-router'
+import App from '@/App.vue'
+import { createAdminRouter } from '@/router'
+import { mockAdmin, submitPassword, submitCode, submitLogin } from '@/tests/adminFixture'
+
+let app: VueWrapper
+afterEach(() => {
+  app?.unmount()
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+async function openPage(path = '/') {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const router = createAdminRouter(createMemoryHistory())
+  await router.push(path)
+  await router.isReady()
+  app = mount(App, { attachTo: document.body, global: { plugins: [router] } })
+  return router
+}
+
+const links = () => app.findAll('nav a').map((item) => item.text())
+const checks = () => app.findAll<HTMLInputElement>('input[type=checkbox]')
+
+it('requires both steps and keeps only marketing links until logout', async () => {
+  const api = mockAdmin(undefined, ['MARKETING'])
+  const router = await openPage()
+  expect(app.find('nav').exists()).toBe(false)
+  await submitPassword(app)
+  expect(document.activeElement).toBe(app.get('input[name=code]').element)
+  expect(app.find('input[type=password]').exists()).toBe(false)
+  await submitCode(app, '000000')
+  expect(app.get('[role=alert]').text()).toContain('Code incorrect')
+  expect(app.find('nav').exists()).toBe(false)
+  await submitCode(app)
+  expect(links()).toEqual(['Accueil', 'Marketing'])
+  expect(app.text()).not.toContain('Sprint 03')
+  expect(app.find('main a[href^="/administration"]').exists()).toBe(false)
+  await router.push('/administration')
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/')
+  expect(app.text()).toContain('pas accès')
+  expect(api.mock.calls.some(([url]) => url === '/api/admin/team')).toBe(false)
+  await router.push('/marketing')
+  await flushPromises()
+  expect(app.text()).not.toContain('pas accès')
+  await app.get('nav button').trigger('click')
+  await flushPromises()
+  expect(app.find('nav').exists()).toBe(false)
+  expect(api.mock.calls.at(-1)).toMatchObject([
+    '/api/admin/session',
+    { method: 'DELETE', credentials: 'omit' },
+  ])
+  expect(api.mock.calls.every(([url]) => url.startsWith('/api/admin/'))).toBe(true)
+})
+
+it('returns to password entry and revokes an unusable session after verification', async () => {
+  const api = mockAdmin(undefined, ['UNKNOWN'])
+  await openPage()
+  await submitLogin(app)
+  expect(app.get('[role=alert]').text()).toContain('Connexion indisponible')
+  expect(document.activeElement).toBe(app.get('input[type=password]').element)
+  expect(api.mock.calls.at(-1)?.[1].method).toBe('DELETE')
+})
+
+it('combines selected links and removes them on a visibility change and reload', async () => {
+  const rights = ['MARKETING', 'STUDENT_RECORDS', 'REPORTS']
+  const api = mockAdmin(undefined, rights)
+  const router = await openPage('/administration')
+  await submitLogin(app)
+  expect(links()).toEqual(['Accueil', 'Marketing', 'Administration Epolia'])
+  expect(app.findAll('main a').map((item) => item.text())).toEqual([
+    'Justificatifs étudiants',
+    'Signalements',
+  ])
+  expect(app.text()).not.toContain('Accès de l’équipe')
+  await router.push('/administration/signalements')
+  expect(app.get('h1').text()).toBe('Signalements')
+  rights.splice(1)
+  document.dispatchEvent(new Event('visibilitychange'))
+  await flushPromises()
+  expect(links()).toEqual(['Accueil', 'Marketing'])
+  expect(router.currentRoute.value.path).toBe('/')
+  expect(api.mock.calls.some(([, options]) => options.method === 'DELETE')).toBe(false)
+  app.unmount()
+  await openPage('/marketing')
+  expect(app.get('h1').text()).toBe('Connexion administrateur')
+})
+
+it('gives a new account no sections until access is granted', async () => {
+  mockAdmin(undefined, [])
+  await openPage()
+  await submitLogin(app)
+  expect(links()).toEqual(['Accueil'])
+  expect(app.text()).toContain('Aucune rubrique attribuée')
+  expect(app.find('main a').exists()).toBe(false)
+})
+
+it('edits grants, restores unsaved choices and explains the last-admin protection', async () => {
+  const api = mockAdmin((url, options) => {
+    if (url === '/api/admin/team')
+      return Response.json({
+        accounts: [
+          { id: 'first', email: 'admin@example.test', permissions: ['FULL'] },
+          { id: 'member', email: 'member@example.test', permissions: ['MARKETING'] },
+        ],
+      })
+    if (options.method === 'PUT')
+      return url.includes('/first/')
+        ? Response.json({ code: 'LAST_FULL_ACCESS' }, { status: 409 })
+        : new Response(null, { status: 204 })
+  })
+  await openPage('/administration')
+  await submitLogin(app)
+  expect(app.text()).toContain('Accès de l’équipe')
+  await app.get('select').setValue('member')
+  const save = app.get('button[type=submit]')
+  await checks()[5]!.setValue(true)
+  expect(checks()[1]!.element.disabled).toBe(true)
+  await checks()[5]!.setValue(false)
+  expect(checks()[1]!.element.checked).toBe(true)
+  expect(save.attributes('disabled')).toBeDefined()
+  await checks()[2]!.setValue(true)
+  await checks()[4]!.setValue(true)
+  await app.get('form').trigger('submit')
+  await flushPromises()
+  const call = api.mock.calls.find(([, options]) => options.method === 'PUT')
+  expect(call?.[0]).toBe('/api/admin/team/member/permissions')
+  expect(JSON.parse(String(call?.[1].body))).toEqual({
+    permissions: ['MARKETING', 'STUDENT_RECORDS', 'REPORTS'],
+  })
+  expect(app.text()).toContain('Accès enregistrés')
+  await app.get('select').setValue('first')
+  await checks()[5]!.setValue(false)
+  await app.get('form').trigger('submit')
+  await flushPromises()
+  expect(app.get('[role=alert]').text()).toContain('autre membre')
+})
+
+it('preserves marketing when a direct records request is denied', async () => {
+  const rights = ['MARKETING', 'STUDENT_RECORDS']
+  const api = mockAdmin(() => {
+    rights.pop()
+    return new Response(null, { status: 403 })
+  }, rights)
+  const router = await openPage('/administration/justificatifs-etudiants')
+  await submitLogin(app)
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'))
+  expect(links()).toEqual(['Accueil', 'Marketing'])
+  expect(api.mock.calls.some(([, options]) => options.method === 'DELETE')).toBe(false)
+})

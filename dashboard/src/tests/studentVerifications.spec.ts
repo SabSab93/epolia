@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory } from 'vue-router'
 import { fetchStudentDocument } from '@/domains/verifications/api/studentVerificationApi'
+import { mockAdmin, submitLogin } from '@/tests/adminFixture'
 import App from '@/App.vue'
 import { createAdminRouter } from '@/router'
 import type { IStudentVerificationDto } from '@/domains/verifications/models/studentVerification.dto'
@@ -27,16 +28,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mockApi(handler: (url: string, options: RequestInit) => Response, roles = ['ADMIN']) {
-  const expiry = Math.floor(Date.now() / 1000) + 3600
-  const accessToken = ['test', btoa(JSON.stringify({ exp: expiry })), 'signature'].join('.')
-  const api = vi.fn(async (url: string, options: RequestInit) =>
-    url === '/api/auth/login'
-      ? Response.json({ user: { roles }, accessToken })
-      : handler(url, options),
-  )
-  vi.stubGlobal('fetch', api)
-  return { api, accessToken }
+function mockApi(handler: (url: string, options: RequestInit) => Response, permissions = ['FULL']) {
+  const api = mockAdmin(handler, permissions)
+  return { api, accessToken: api.accessToken }
 }
 
 function list(...items: IStudentVerificationDto[]) {
@@ -54,12 +48,6 @@ async function openPage() {
   app = mount(App, { attachTo: document.body, global: { plugins: [router] } })
   expect(app.get('h1').text()).toBe('Connexion administrateur')
   return app
-}
-
-async function submitLogin(page: VueWrapper) {
-  await page.get('input[type="email"]').setValue('admin@example.test')
-  await page.get('input[type="password"]').setValue('example-password')
-  await page.get('form').trigger('submit')
 }
 
 async function logIn(page: VueWrapper) {
@@ -116,14 +104,14 @@ describe('Private document downloads', () => {
 
 describe('Dossiers étudiants à traiter', () => {
   it('protège la file avec la connexion administrateur', async () => {
-    const { api } = mockApi(() => list(), ['STUDENT'])
+    const { api } = mockApi(() => list(), ['MARKETING'])
     const page = await openPage()
     expect(api).not.toHaveBeenCalled()
 
     await submitLogin(page)
     await flushPromises()
-    expect(page.get('[role="alert"]').text()).toContain('compte administrateur')
-    expect(api.mock.calls.map(([url]) => url)).toEqual(['/api/auth/login'])
+    expect(page.get('[aria-live="polite"]').text()).toContain('pas accès')
+    expect(api.mock.calls.some(([url]) => url === queue)).toBe(false)
   })
 
   it('affiche les noms des dossiers traitables et garde les autres hors de la file', async () => {
@@ -144,7 +132,12 @@ describe('Dossiers étudiants à traiter', () => {
     await logIn(page)
     expect(page.findAll('main li').map((item) => item.text())).toEqual(['Camille Martin'])
     expect(page.text()).not.toContain(clean.id)
-    expect(api.mock.calls.map(([url]) => url)).toEqual(['/api/auth/login', queue])
+    expect(api.mock.calls.map(([url]) => url)).toEqual([
+      '/api/admin/login',
+      '/api/admin/verify',
+      '/api/admin/session',
+      queue,
+    ])
   })
 
   it('suit la décision du serveur quand l’horloge du poste donne un dossier expiré', async () => {

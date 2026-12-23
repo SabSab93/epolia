@@ -8,9 +8,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { expiredSessionMessage, type AdminSessionTypes } from '@/domains/auth/adminSession'
-import { adminLoginPath } from '@/domains/navigation/spaces'
 import { ApiError } from '@/shared/api/apiClient'
 import {
   listSuggestions,
@@ -42,8 +40,6 @@ function nameKey(name: string) {
 
 export function useSuggestionModeration(session: AdminSessionTypes) {
   const queueHeading = useTemplateRef<HTMLElement>('queue-heading')
-  const route = useRoute()
-  const router = useRouter()
   const requests = new AbortController()
 
   const queue = ref<QueueTypes>('review')
@@ -94,10 +90,6 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
     }
   }
 
-  function signOut(message = '') {
-    session.signOut(message)
-  }
-
   watch(
     session.signedIn,
     (signedIn) => {
@@ -106,29 +98,30 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
       suggestions.value = []
       catalog.value = []
       resetEditor()
-      void router.replace({ path: adminLoginPath, query: { redirect: route.fullPath } })
     },
     { flush: 'sync', immediate: true },
   )
 
   onMounted(() => {
-    document.addEventListener('visibilitychange', session.token)
     void loadQueue()
     void refreshCatalog()
   })
   onBeforeUnmount(() => {
-    document.removeEventListener('visibilitychange', session.token)
     requests.abort()
   })
 
   function handleAccessError(error: unknown) {
     if (!(error instanceof ApiError)) return false
     if (error.status === 401) {
-      signOut(expiredSessionMessage)
+      session.signOut(expiredSessionMessage)
       return true
     }
     if (error.status === 403) {
-      signOut('Ce compte n’a plus accès à la modération.')
+      suggestions.value = []
+      catalog.value = []
+      resetEditor()
+      queueError.value = 'Accès aux demandes refusé.'
+      void session.refresh()
       return true
     }
     return false
@@ -157,7 +150,10 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
         cursor.value = undefined
         queueError.value = 'La liste a changé. Actualisez-la pour reprendre.'
       } else {
-        queueError.value = 'Les demandes n’ont pas pu être chargées. Réessayez.'
+        queueError.value =
+          error instanceof ApiError && error.code === 'BUSINESS_API_PENDING'
+            ? 'Demandes indisponibles. Le raccordement au serveur métier est en attente.'
+            : 'Les demandes n’ont pas pu être chargées. Réessayez.'
       }
     } finally {
       if (!signal.aborted) loading.value = false
@@ -165,12 +161,13 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
   }
 
   async function refreshCatalog() {
-    if (!session.token() || loadingCatalog.value) return
+    const token = session.token()
+    if (!token || loadingCatalog.value) return
     const signal = requests.signal
     loadingCatalog.value = true
     catalogError.value = ''
     try {
-      const services = await loadModerationCatalog(signal)
+      const services = await loadModerationCatalog(token, signal)
       if (!signal.aborted) catalog.value = services
     } catch {
       if (!signal.aborted) {
@@ -261,7 +258,6 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
   }
 
   return {
-    signOut,
     queue,
     suggestions,
     cursor,

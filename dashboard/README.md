@@ -11,11 +11,7 @@ npm ci
 npm run dev
 ```
 
-Ouvrir [le tableau de bord](http://127.0.0.1:5174). Les exemples de pilotage sont définis dans [demo.ts](src/domains/dashboard/demo.ts) et restent consultables sans API.
-
-Pour [modérer les demandes de prestations](http://127.0.0.1:5174/administration/demandes-prestations), démarrer l’API Epolia avec la migration de [Back #71](https://github.com/SabSab93/epolia-back/issues/71) et ouvrir la [connexion administrateur](http://127.0.0.1:5174/administration/connexion) avec un compte `ADMIN` provisionné par l’équipe. La session reste en mémoire pendant la navigation et une actualisation demande de se reconnecter.
-
-Vite relaie `/api` vers `http://127.0.0.1:3000`. Définir `EPOLIA_ADMIN_API_URL` au lancement pour utiliser un autre port local. Hors Vite, le serveur qui héberge Admin doit relayer `/api` vers le backend Epolia sur la même origine HTTPS.
+Démarrer le [serveur Admin et son compte de test](../docs/serveur-admin.md), puis ouvrir [le tableau de bord](http://127.0.0.1:5174). Vite relaie les appels vers le serveur Admin local sur le port 3001. La page demande le mot de passe puis un code à six chiffres. Une actualisation demande une nouvelle connexion.
 
 ## Vérifier
 
