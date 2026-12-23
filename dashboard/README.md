@@ -33,8 +33,8 @@ npm run build-storybook
 
 Une fois le workflow intégré, pousser un tag sur un commit déjà présent sur une branche. Pour la version `0.1.0` du tableau de bord, utiliser `dev-v0.1.0-rc0` en DEV, `pp-v0.1.0-rc0` en PP ou `v0.1.0` pour simuler la PROD. Le tag stable doit viser le dernier commit de `main` ou de `release/v0.1.0`.
 
-**Admin release (simulation)** contrôle le tag puis enchaîne **Tests**, **Build Docker**, **Execute Plan** et **Execute Apply**. En DEV et PP, Apply est automatique. L’image du tableau de bord reste sur la machine de test. Le serveur Admin et ses migrations ne sont pas encore inclus.
+**Admin release (simulation)** contrôle le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. En DEV et PP, Apply est automatique. L’image du tableau de bord reste sur la machine de test. Le serveur Admin et ses migrations ne sont pas encore inclus.
 
-Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. Seul **Execute Apply** de la cible choisie s’exécute. GitHub indique l’autre comme ignoré. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Pour corriger le code, pousser un nouveau tag.
+Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. GitHub affiche un seul **Execute Apply** pour la cible du tag. Si le plan échoue, cette étape est ignorée. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Pour corriger le code, pousser un nouveau tag.
 
 Pour le tag stable, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. La personne qui a poussé le tag peut confirmer. Garder la liste des approbateurs de cet environnement GitHub à jour lors de chaque arrivée ou départ de collaborateurs en écriture. La confirmation ne déclenche aucun déploiement réel.
