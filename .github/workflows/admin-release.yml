@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Keep the release history stable until any manual rollback has finished.
+concurrency:
+  group: admin-delivery-${{ startsWith(github.ref_name, 'v') && 'prod' || 'test' }}
+  queue: max
+
 jobs:
   identify:
     name: Verify tag
@@ -38,6 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.build.outputs.image }}
+      server: ${{ steps.server.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,6 +71,21 @@ jobs:
           DOCKER
           echo "image=$(cat "$RUNNER_TEMP/image")" >> "$GITHUB_OUTPUT"
 
+      - id: server
+        if: needs.identify.outputs.target != 'pp'
+        name: Build and verify the Admin server image
+        env:
+          COMMIT: ${{ needs.identify.outputs.commit }}
+        run: |
+          docker build --iidfile "$RUNNER_TEMP/server" --label "org.opencontainers.image.revision=$COMMIT" server
+          image=$(cat "$RUNNER_TEMP/server")
+          docker run --rm --network none "$image" node --input-type=module -e '
+            await import("./dist/server.js")
+            const response = await fetch("http://127.0.0.1:3001/api/health")
+            process.exit(response.ok && (await response.json()).status === "ok" ? 0 : 1)
+          '
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
   plan:
     permissions:
       contents: read
@@ -88,6 +109,8 @@ jobs:
           echo "approvals=$before" >> "$GITHUB_OUTPUT"
       - id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_IMAGE: ${{ needs.image.outputs.server }}
           BUILD_IMAGE: ${{ needs.image.outputs.image }}
           TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
         run: node scripts/admin-release.mjs plan
@@ -102,9 +125,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    concurrency:
-      group: dry-run-${{ needs.identify.outputs.target }}
-      queue: max
     steps:
       - *checkout
       - name: Require a new approval from a current contributor
@@ -124,12 +144,19 @@ jobs:
           access=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$reviewer/permission" --jq .permission)
           [[ "$access" == admin || "$access" == write ]] || exit 1
           echo 'PROD_APPROVED=true' >> "$GITHUB_ENV"
-      - name: Recheck the plan and simulate Apply
+      - id: apply
+        name: Recheck the plan and simulate Apply
         env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_IMAGE: ${{ needs.image.outputs.server }}
           BUILD_IMAGE: ${{ needs.image.outputs.image }}
           TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
           APPROVED_PLAN: ${{ needs.plan.outputs.plan }}
         run: node scripts/admin-release.mjs apply
 
-      - name: Delivered ${{ github.ref_name }} / ${{ needs.image.outputs.image }}
+      - name: Admin dashboard / ${{ needs.image.outputs.image }}
+        run: echo "Record the dashboard image."
+      - name: Admin server / ${{ steps.apply.outputs.server }}
+        run: echo "Record the compatible server image."
+      - name: Delivered ${{ github.ref_name }} / ${{ steps.apply.outputs.receipt }}
         run: echo "Record the verified build for a manual rollback rehearsal."
