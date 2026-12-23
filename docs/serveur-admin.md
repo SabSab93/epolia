@@ -66,3 +66,9 @@ Utiliser des données fictives. Préparer une instance locale neuve comme indiqu
 3. Depuis `server/`, le responsable transmet à `node src/provision.ts bootstrap` un objet JSON sur l’entrée standard via un canal privé. Les champs sont `email`, `password` (12 à 128 caractères), `secret` (clé TOTP) et `code` (chaîne de six chiffres). Aucun secret en argument, dans les journaux ou dans Git. Cette commande locale nécessite la clé du serveur et les droits de provisionnement.
 4. `bootstrap` crée le premier compte avec accès complet uniquement si la base Admin est vide. Utiliser ensuite `create` pour les autres comptes, qui démarrent sans habilitation. Attendre le prochain code pour se connecter.
 5. Pour une récupération, vérifier l’identité hors de l’application avec l’équipe puis utiliser `recover` avec une nouvelle clé, son premier code et un nouveau mot de passe. Les droits restent inchangés. Toutes les anciennes sessions et les demandes en attente sont invalidées. Aucun mécanisme de récupération public ne peut appeler cette commande.
+
+## Habilitations de l’équipe
+
+Chaque personne peut cumuler Projet, Marketing, Dossiers étudiants, Prestations et Signalements. Un compte nouvellement créé n’a aucune rubrique. Le droit Accès complet inclut les cinq rubriques et donne seul le droit de consulter et de modifier les accès de l’équipe. Il faut conserver au moins un compte actif avec accès complet. Avant de retirer cet accès à une personne, l’attribuer à une autre et vérifier sa connexion.
+
+Le serveur relit les droits à chaque opération protégée, même pour une session déjà ouverte. Les contrôles se testent sans collecte Instagram. Les opérations sur les dossiers et les demandes de prestations restent indisponibles en attendant le raccordement autorisé au Back. Aucune donnée métier ne transite dans ces tests.

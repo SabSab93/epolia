@@ -1,0 +1,117 @@
+import { Router, type RequestHandler } from 'express';
+import { Permission, type PrismaClient } from '@prisma/client';
+import { bearerToken, currentSession } from './session.ts';
+
+function validPermissions(value: unknown): value is Permission[] {
+  return (
+    Array.isArray(value) &&
+    value.every((p) => Object.values(Permission).includes(p)) &&
+    value.length === new Set(value).size &&
+    (!value.includes('FULL') || value.length === 1)
+  );
+}
+
+export function accessRouter(db: PrismaClient) {
+  const router = Router();
+  function requirePermission(permission: Permission): RequestHandler {
+    return async (req, res, next) => {
+      const account = await currentSession(
+        db,
+        bearerToken(req.headers.authorization),
+      );
+      if (!account) return res.sendStatus(401);
+      if (
+        !account.permissions.includes('FULL') &&
+        !account.permissions.includes(permission)
+      )
+        return res.sendStatus(403);
+      next();
+    };
+  }
+
+  for (const permission of Object.values(Permission)) {
+    router.get(
+      '/access/' + permission,
+      requirePermission(permission),
+      (_req, res) => res.sendStatus(204),
+    );
+  }
+
+  // Business operations stay closed until their explicit Back contracts are ready.
+  router.use(
+    '/student-verifications',
+    requirePermission('STUDENT_RECORDS'),
+    (_req, res) => res.sendStatus(503),
+  );
+  router.use(
+    '/student-specialty-suggestions',
+    requirePermission('SERVICES'),
+    (_req, res) => res.sendStatus(503),
+  );
+
+  router.use('/team', requirePermission('FULL'));
+  router.get('/team', async (_req, res) => {
+    const accounts = await db.account.findMany({
+      where: { active: true },
+      orderBy: { email: 'asc' },
+      select: {
+        id: true,
+        email: true,
+        permissions: { select: { permission: true } },
+      },
+    });
+    return res.json({
+      accounts: accounts.map(({ id, email, permissions }) => ({
+        id,
+        email,
+        permissions: permissions.map((p) => p.permission),
+      })),
+    });
+  });
+
+  router.put('/team/:id/permissions', async (req, res) => {
+    const accountId = req.params.id;
+    const permissions: unknown = req.body?.permissions;
+    if (
+      !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(accountId) ||
+      !validPermissions(permissions)
+    )
+      return res.sendStatus(400);
+    const status = await db.$transaction(async (tx) => {
+      // Serialize changes and recheck the caller after waiting for any other editor.
+      await tx.$executeRaw`LOCK TABLE admin.permissions IN SHARE ROW EXCLUSIVE MODE`;
+      const editor = await currentSession(
+        tx,
+        bearerToken(req.headers.authorization),
+      );
+      if (!editor) return 401;
+      if (!editor.permissions.includes('FULL')) return 403;
+      const target = await tx.account.findUnique({
+        where: { id: accountId, active: true },
+        select: { id: true },
+      });
+      if (!target) return 404;
+      if (
+        !permissions.includes('FULL') &&
+        !(await tx.grant.count({
+          where: {
+            permission: 'FULL',
+            accountId: { not: accountId },
+            account: { active: true },
+          },
+        }))
+      )
+        return 409;
+      await tx.grant.deleteMany({ where: { accountId } });
+      if (permissions.length)
+        await tx.grant.createMany({
+          data: permissions.map((permission) => ({ accountId, permission })),
+        });
+      return 204;
+    });
+    if (status === 409)
+      return res.status(409).json({ code: 'LAST_FULL_ACCESS' });
+    return res.sendStatus(status);
+  });
+  return router;
+}
