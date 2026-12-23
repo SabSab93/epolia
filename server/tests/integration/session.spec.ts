@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
@@ -10,7 +11,7 @@ import { db, owner, disconnect } from './fixture.ts';
 after(disconnect);
 
 test('an internal password never grants access before the second factor', async () => {
-  const api = request(createApp(db));
+  const api = request(createApp(db, randomBytes(32)));
   const email = 'same@example.invalid';
   const password = 'internal account only';
   const user = await owner.account.update({
@@ -49,7 +50,7 @@ test('an internal password never grants access before the second factor', async 
 });
 
 test('logout, expiry and deactivation invalidate internal sessions', async () => {
-  const api = request(createApp(db));
+  const api = request(createApp(db, randomBytes(32)));
   const user = await owner.account.findUniqueOrThrow({
     where: { email: 'same@example.invalid' },
   });

@@ -1,3 +1,4 @@
+import { verifyChallenge } from './factor.ts';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import type { PrismaClient } from '@prisma/client';
@@ -9,7 +10,7 @@ import {
   tokenHash,
 } from './session.ts';
 
-export function authRouter(db: PrismaClient) {
+export function authRouter(db: PrismaClient, key: Buffer) {
   const router = Router();
   const limit = rateLimit({
     windowMs: 60_000,
@@ -50,6 +51,20 @@ export function authRouter(db: PrismaClient) {
     return res
       .status(202)
       .json({ challenge: challenge.token, expiresAt: challenge.expiresAt });
+  });
+
+  router.post('/verify', limit, async (req, res) => {
+    const { challenge, code } = req.body ?? {};
+    if (
+      typeof challenge !== 'string' ||
+      !/^[\w-]{43}$/.test(challenge) ||
+      typeof code !== 'string' ||
+      !/^\d{6}$/.test(code)
+    )
+      return res.sendStatus(400);
+    const session = await verifyChallenge(db, key, challenge, code);
+    if (!session) return res.sendStatus(401);
+    return res.json(session);
   });
 
   router.get('/session', async (req, res) => {

@@ -9,3 +9,4 @@ INSERT INTO public.users VALUES ('same@example.invalid', 'public-only');
 CREATE SCHEMA admin AUTHORIZATION admin_migrator;
 REVOKE ALL ON SCHEMA admin FROM PUBLIC;
 GRANT USAGE ON SCHEMA admin TO admin_runtime;
+INSERT INTO public.users VALUES ('factor@example.invalid','unchanged');

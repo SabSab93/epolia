@@ -56,3 +56,13 @@ Pour la future mise en service, reproduire la séparation des rôles et vérifie
 Le serveur peut démarrer sans base pour le contrôle de santé. Les routes de connexion restent alors absentes. Pour tester l’authentification avec l’instance jetable, renseigner uniquement côté serveur `ADMIN_DATABASE_URL` avec le rôle `admin_runtime`, la base `epolia_admin_test` et le schéma `admin`. Le serveur ne reçoit pas les identifiants de migration.
 
 Le premier contrôle du mot de passe ouvre une demande de trois minutes qui ne donne aucun accès. La session complète expire après une heure. Le serveur conserve uniquement une empreinte de son identifiant et vérifie l’état du compte à chaque accès. La déconnexion retire la session en cours. La désactivation et le changement des accès de connexion révoquent toutes les sessions du compte. Aucun compte n’est créé à la connexion.
+
+## Premier accès et récupération en local
+
+Utiliser des données fictives. Préparer une instance locale neuve comme indiqué plus haut, en ajoutant `--setup-only` à la commande `database.sh` pour démarrer avec zéro compte interne. Les tests complets utilisent une autre instance.
+
+1. Définir côté serveur `ADMIN_DATABASE_URL` avec le rôle d’exécution et `ADMIN_FACTOR_KEY` avec une clé aléatoire de 32 octets en hexadécimal. Réserver `ADMIN_MIGRATION_URL` au terminal de provisionnement. Les deux URL utilisent le port local du conteneur et se terminent par `/epolia_admin_test?schema=admin`. Ne pas donner les accès de migration au serveur en fonctionnement.
+2. En présence du membre de l’équipe, associer une nouvelle clé TOTP de 20 octets, en base32 sans remplissage, dans son application d’authentification. Choisir six chiffres et une période de 30 secondes. Vérifier le premier code avec la personne.
+3. Depuis `server/`, le responsable transmet à `node src/provision.ts bootstrap` un objet JSON sur l’entrée standard via un canal privé. Les champs sont `email`, `password` (12 à 128 caractères), `secret` (clé TOTP) et `code` (chaîne de six chiffres). Aucun secret en argument, dans les journaux ou dans Git. Cette commande locale nécessite la clé du serveur et les droits de provisionnement.
+4. `bootstrap` crée le premier compte avec accès complet uniquement si la base Admin est vide. Utiliser ensuite `create` pour les autres comptes, qui démarrent sans habilitation. Attendre le prochain code pour se connecter.
+5. Pour une récupération, vérifier l’identité hors de l’application avec l’équipe puis utiliser `recover` avec une nouvelle clé, son premier code et un nouveau mot de passe. Les droits restent inchangés. Toutes les anciennes sessions et les demandes en attente sont invalidées. Aucun mécanisme de récupération public ne peut appeler cette commande.

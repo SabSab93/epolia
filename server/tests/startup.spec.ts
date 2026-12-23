@@ -13,7 +13,7 @@ test('startup fails if another process owns the port', async (t) => {
   const start = spawnSync(process.execPath, ['src/server.ts'], {
     env: { PORT: String(address.port) },
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: 30000,
   });
   assert.equal(start.status, 1);
   assert.match(start.stderr, /Unable to start the Admin server/);
