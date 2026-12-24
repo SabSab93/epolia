@@ -11,12 +11,23 @@ Les comptes **Projet** ou **Accès complet** ouvrent **Suivi des sprints**. Choi
 
 ## Actualiser les données
 
-La route `GET /api/admin/project` vérifie les droits à chaque lecture. Le navigateur ne reçoit aucun identifiant de connexion GitHub. Le bouton **Actualiser** relit la source configurée sur le serveur.
+La route `GET /api/admin/project` vérifie les droits à chaque lecture. Le navigateur ne reçoit aucun identifiant de connexion GitHub. La lecture se fait à l’ouverture de **Suivi des sprints** ou **Livraisons DORA**, au retour sur l’onglet et toutes les cinq minutes tant que la page reste visible. **Actualiser** permet une lecture immédiate. Si deux consultations arrivent ensemble sur le même serveur, elles partagent la requête en cours.
+
+**GitHub** suivi de l’heure de Paris indique une lecture réussie. En cas de panne, l’Admin conserve le dernier résultat complet disponible en mémoire. Si le serveur vient de redémarrer, il peut utiliser l’export privé daté. Un avertissement signale le secours et la date d’origine reste visible. En cas de retrait des droits, le serveur refuse la lecture et l’écran efface le tableau.
+
+Le code interroge uniquement le [projet Epolia](https://github.com/users/SabSab93/projects/7). Les champs Sprint et Status, les issues, leur dernière clôture et les liens de parenté alimentent les calculs. La DEV et la future PROD liront la même source avec des accès indépendants. Les heures de lecture peuvent différer. Les comptes, les données étudiantes et les secrets restent séparés.
+
+### Accès de lecture
+
+Sur le projet personnel du compte GitHub, utiliser un [jeton classique](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-personal-access-token-classic) dédié pour un an, avec uniquement `read:project`. Ce droit couvre les projets accessibles au compte. Aucun droit d’écriture ou d’accès aux dépôts privés n’est nécessaire pour les quatre dépôts publics actuels.
+
+Réserver `ADMIN_GITHUB_PROJECT_TOKEN` au serveur, comme secret de la Preview protégée du projet Vercel Admin DEV. Pour le renouveler, remplacer la valeur, redéployer la Preview, vérifier la source et la date avec un compte habilité avant de réattribuer l’adresse DEV, puis révoquer l’ancien accès. Ne jamais copier la valeur dans une PR ou dans le code du navigateur.
+
+### Relevé manuel de secours
 
 1. Pour un relevé manuel, exporter chaque sprint du [tableau GitHub](https://github.com/users/SabSab93/projects/7). Vérifier que le nombre de liens uniques correspond au total affiché. Recouper les identifiants, dates et parents avec les issues GitHub, puis les dates de sprint avec les fiches de planification.
 2. Préparer hors du dépôt un JSON privé selon le type `Board` de [project.ts](../server/src/modules/project/project.ts). Utiliser `asOf` au format ISO avec fuseau, `sprints` avec titre, date de départ et durée en jours, et `issues` avec identifiant GitHub, titre, URL, sprint, statut, indicateur de parent et dates. Pour un statut inconnu, utiliser `null`. Ne pas inclure les personnes, descriptions ou commentaires.
 3. Compresser le JSON en gzip et l’encoder en base64. Après accord, remplacer uniquement `ADMIN_PROJECT_SNAPSHOT` côté serveur sur la Preview Admin protégée. Reconstruire la Preview, vérifier les effectifs et les droits, puis rattacher l’adresse DEV. La date du relevé ne change jamais lors d’une simple consultation.
-4. Pour la lecture automatique, après autorisation, réserver `ADMIN_GITHUB_PROJECT_TOKEN` au serveur. Limiter les droits à la lecture du projet utilisateur 7 et de ses issues. Le serveur lit les pages GitHub à la demande. Une erreur de lecture déclenche un avertissement avec le relevé de secours daté, ou une indisponibilité si aucun relevé n’est exploitable.
 
 Les champs historiques facultatifs sont `commitment` (identifiants figés au départ), `acceptedAt` (instant de validation, `null` pour une non-validation attestée, champ absent si inconnu) et `points` (estimation comparable). La lecture GitHub seule ne produit pas cet historique.
 

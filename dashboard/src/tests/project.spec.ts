@@ -36,6 +36,7 @@ const data: IProjectDto = {
 let page: VueWrapper
 afterEach(() => {
   page?.unmount()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -156,4 +157,166 @@ it('distinguishes empty sprints, missing status, read failure and revoked permis
   await flushPromises()
   expect(main.text()).toContain('refusé')
   expect(main.find('time').exists()).toBe(false)
+})
+
+it('recalculates the selected sprint, preserves a newer reading on outage and recovers', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const current = { ...ticket, sprint: old.title, status: 'Review', closedAt: null }
+  let result: IProjectDto = { ...data, source: 'github', issues: [current] }
+  mockAdmin(
+    (url) => (url === '/api/admin/project' ? Response.json(result) : undefined),
+    ['PROJECT'],
+  )
+  const router = createAdminRouter(createMemoryHistory())
+  await router.push('/gestion-de-projet/sprints')
+  await router.isReady()
+  page = mount(App, { global: { plugins: [router] } })
+  await submitLogin(page)
+  const main = page.get('main')
+  await main.get('select').setValue(old.title)
+  const refresh = async () => {
+    await main.get('button').trigger('click')
+    await flushPromises()
+  }
+  expect(main.get('li a').text()).toContain('Review')
+  expect(main.text()).toContain('0 / 1')
+  result = {
+    ...data,
+    source: 'snapshot',
+    asOf: '2026-12-24T11:30:00+02:00',
+    stale: true,
+    issues: [],
+  }
+  await refresh()
+  expect(main.get('[role="alert"]').text()).toContain('relevé précédent')
+  expect(main.get('time').attributes('datetime')).toBe(asOf)
+  expect(main.get('li a').text()).toContain('Review')
+  result = {
+    ...data,
+    asOf: '2026-12-24T11:01:00Z',
+    source: 'github',
+    issues: [{ ...current, status: 'Done', closedAt: asOf }],
+  }
+  await refresh()
+  expect(main.find('[role="alert"]').exists()).toBe(false)
+  expect(main.get('time').attributes('datetime')).toBe(result.asOf)
+  expect(main.get('select').element.value).toBe(old.title)
+  expect(main.get('li a').text()).toContain('Done')
+  expect(main.text()).toContain('1 / 1')
+  await main.get('input').setValue('Ticket')
+  result = { ...data, asOf: '2026-12-24T11:02:00Z', sprints: [sprint], stale: true }
+  await refresh()
+  expect(main.get('select').element.value).toBe(sprint.title)
+  expect(main.get<HTMLInputElement>('input').element.value).toBe('')
+  expect(main.get('[role="status"]').text()).toContain('Sprint 5')
+  expect(main.get('[role="status"]').text()).toContain('Sprint 6')
+  expect(main.get('[role="status"]').text()).toContain('filtres réinitialisés')
+})
+
+it.each(['/gestion-de-projet/sprints', '/gestion-de-projet/livraisons'])(
+  'updates %s every five visible minutes and on return with no duplicate timers',
+  async (path) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    let calls = 0
+    let responseStatus = 200
+    mockAdmin(
+      (url) => {
+        if (url !== '/api/admin/project') return
+        calls++
+        return Response.json(
+          {
+            ...data,
+            source: 'github',
+            issues: [{ ...ticket, status: calls === 1 ? 'Review' : 'Done' }],
+          },
+          { status: responseStatus },
+        )
+      },
+      ['PROJECT'],
+    )
+    const router = createAdminRouter(createMemoryHistory())
+    await router.push(path)
+    await router.isReady()
+    page = mount(App, { global: { plugins: [router] } })
+    await submitLogin(page)
+    expect(calls).toBe(1)
+    expect(page.text()).toContain('5 minutes')
+    const sprints = path.endsWith('sprints')
+    if (sprints) {
+      await page.get<HTMLInputElement>('main input').setValue('Ticket')
+      await page.findAll<HTMLSelectElement>('main select')[1].setValue('Review')
+    }
+    await vi.advanceTimersByTimeAsync(299999)
+    expect(calls).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await flushPromises()
+    expect(calls).toBe(2)
+    if (sprints) {
+      expect(page.get<HTMLInputElement>('main input').element.value).toBe('Ticket')
+      expect(page.findAll<HTMLSelectElement>('main select')[1].element.value).toBe('Review')
+      expect(page.text()).toContain('Aucun résultat')
+      await page.findAll<HTMLSelectElement>('main select')[1].setValue('')
+      expect(page.get('main li a').text()).toContain('Done')
+    }
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(900000)
+    expect(calls).toBe(2)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(calls).toBe(3)
+    await vi.advanceTimersByTimeAsync(300000)
+    expect(calls).toBe(4)
+    responseStatus = 403
+    await vi.advanceTimersByTimeAsync(300000)
+    await flushPromises()
+    expect(calls).toBe(5)
+    expect(page.find('time').exists()).toBe(false)
+    expect(page.text()).toContain('refusé')
+    await vi.advanceTimersByTimeAsync(600000)
+    expect(calls).toBe(5)
+    responseStatus = 200
+    await page.get('main button').trigger('click')
+    await flushPromises()
+    expect(calls).toBe(6)
+    expect(page.find('time').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(300000)
+    await flushPromises()
+    expect(calls).toBe(7)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(calls).toBe(8)
+  },
+)
+
+it('stops polling and aborts the request when leaving the project', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  let signal: AbortSignal | undefined
+  let calls = 0
+  mockAdmin(
+    (url, options) => {
+      if (url !== '/api/admin/project') return
+      calls++
+      signal = options.signal ?? undefined
+      return Response.json({ ...data, source: 'github' })
+    },
+    ['PROJECT'],
+  )
+  const router = createAdminRouter(createMemoryHistory())
+  await router.push('/gestion-de-projet')
+  await router.isReady()
+  page = mount(App, { global: { plugins: [router] } })
+  await submitLogin(page)
+  expect(calls).toBe(1)
+  await router.push('/')
+  await flushPromises()
+  expect(signal?.aborted).toBe(true)
+  document.dispatchEvent(new Event('visibilitychange'))
+  await vi.advanceTimersByTimeAsync(300000)
+  expect(calls).toBe(1)
 })
