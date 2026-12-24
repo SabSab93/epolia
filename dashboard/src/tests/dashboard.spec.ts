@@ -26,6 +26,17 @@ async function openPage(path = '/', history = createMemoryHistory()) {
 }
 
 describe('Accueil de démonstration', () => {
+  it('places available operations first and keeps keyboard links in visual order', async () => {
+    const { page } = await openPage()
+    const links = page.get('.admin-access-grid').findAll('a')
+    expect(links.slice(0, 2).map((link) => link.text())).toEqual([
+      'Justificatifs étudiants',
+      'Accès de l’équipe',
+    ])
+    expect(links.slice(2).every((link) => link.text().includes('À venir'))).toBe(true)
+    expect(links.every((link) => link.attributes('tabindex') === undefined)).toBe(true)
+  })
+
   it('distingue le sprint affiché, l’engagement d’origine et une échéance inconnue', async () => {
     const { page } = await openPage()
     expect(page.get('h1').text()).toBe('Tableau de bord')
