@@ -44,6 +44,9 @@ jobs:
           cache-dependency-path: |
             dashboard/package-lock.json
             server/package-lock.json
+      - name: Rehearse Admin releases without publishing
+        working-directory: .
+        run: node --test scripts/admin-release.test.mjs
       - name: Check and build the Admin server
         working-directory: server
         run: |

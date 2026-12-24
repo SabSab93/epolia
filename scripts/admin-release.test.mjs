@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+
+// These fixtures have no remote, real tag, database, Vercel access or network.
+const commit = "a".repeat(40);
+const previous = "b".repeat(40);
+const image = "sha256:" + "c".repeat(64);
+const dev = "dev-v0.1.0-rc0";
+function fixture(t, tag = dev) {
+  const root = mkdtempSync(join(tmpdir(), "admin-rehearsal-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = (name) => join(root, name);
+  const bin = file("cli/node_modules/.bin");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(file("admin-site"));
+  const stub = (name, body) =>
+    writeFileSync(join(bin, name), "#!/bin/sh\nset -eu\n" + body, {
+      mode: 0o700,
+    });
+  const ref = "refs/tags/" + tag;
+  writeFileSync(
+    file("event"),
+    JSON.stringify({ created: true, after: commit, ref }),
+  );
+  writeFileSync(
+    file("offline.mjs"),
+    `globalThis.fetch=async()=>new Response(null,{status:process.env.PUBLIC?"200":"302",headers:{location:"https://vercel.com/sso-api"}})`,
+  );
+  const config = {
+    PATH: bin,
+    RUNNER_TEMP: root,
+    NODE_OPTIONS: "--import=" + file("offline.mjs"),
+    GITHUB_EVENT_PATH: file("event"),
+    GITHUB_OUTPUT: file("output"),
+    GITHUB_STEP_SUMMARY: file("summary"),
+    GITHUB_REF: ref,
+    GITHUB_REF_NAME: tag,
+    GITHUB_REF_TYPE: "tag",
+    GITHUB_SHA: commit,
+    GITHUB_REF_PROTECTED: "true",
+    GITHUB_RUN_ID: "200",
+    GITHUB_RUN_ATTEMPT: "1",
+    GITHUB_EVENT_NAME: "push",
+    TESTED_COMMIT: commit,
+    BUILD_IMAGE: image,
+    SERVER_IMAGE: image,
+    TARGET: "dev",
+    VERCEL_ORG_ID: "team_fake",
+    VERCEL_PROJECT_ID: "prj_fake",
+    VERCEL_TOKEN: "fictional-token",
+  };
+  stub(
+    "git",
+    `
+case "$1" in
+ show-ref|rev-parse) echo "${commit}" ;;
+ for-each-ref) echo refs/remotes/origin/main ;;
+ show) echo '{"version":"0.1.0","packages":{"":{"version":"0.1.0"}}}' ;;
+ diff) test -z "\${MIGRATIONS:-}" ;;
+ merge-base) exit 0 ;;
+ *) exit 2 ;;
+esac`,
+  );
+  stub(
+    "gh",
+    `echo '{"total_count":1,"workflow_runs":[{"event":"push","path":".github/workflows/admin-release.yml","head_branch":"dev-v0.1.0-rc1","conclusion":"success","run_number":5}]}'`,
+  );
+  stub(
+    "vercel",
+    `
+echo "$*" >> "$RUNNER_TEMP/calls"
+case "$1" in
+ api)
+  if [ -f "$RUNNER_TEMP/aliased" ] || echo "$2" | /usr/bin/grep -q candidate; then
+    id=new; sha=${commit}
+    if [ "\${BAD_BUILD:-}" = "1" ]; then sha=${previous}; fi
+  else
+    id=old; sha=${previous}
+  fi
+  echo '{"name":"epolia-admin-dev","id":"'"$id"'","url":"old","target":null,"readyState":"READY","projectId":"prj_fake","meta":{"epoliaCommit":"'"$sha"'","releaseTag":"${dev}"}}' ;;
+ deploy) echo '{"deployment":{"url":"https://epolia-admin-candidate-sabristis-projects.vercel.app"}}' ;;
+ alias) echo ok > "$RUNNER_TEMP/aliased" ;;
+ *) exit 2 ;;
+esac`,
+  );
+  function run(args, extra = {}, success = true) {
+    const result = spawnSync(process.execPath, args, {
+      env: { ...config, ...extra },
+      encoding: "utf8",
+    });
+    if (success) assert.equal(result.status, 0, result.stderr);
+    else assert.notEqual(result.status, 0);
+  }
+  function release(step, extra, success) {
+    run(["scripts/admin-release.mjs", step], extra, success);
+  }
+  function read(name) {
+    return readFileSync(file(name), "utf8");
+  }
+  function plan() {
+    release("identify");
+    release("plan");
+    const hash = read("output").match(/plan=([a-f0-9]{64})/)[1];
+    return { APPROVED_PLAN: hash };
+  }
+  return { run, release, read, plan };
+}
+
+test("DEV rechecks the plan and updates only the protected Admin alias", (t) => {
+  const { release, plan, run, read } = fixture(t);
+  const approved = plan();
+  release("apply", { ...approved, GITHUB_RUN_ATTEMPT: "2" }, false);
+  release("apply", approved);
+  run(["scripts/publish-admin.mjs"]);
+  const calls = read("calls");
+  assert.match(calls, /--target=preview/);
+  assert.match(calls, /ADMIN_BUILD_TAG=dev-v0.1.0-rc0/);
+  assert.match(
+    calls,
+    /alias set .* epolia-admin-dev-sabristis-projects.vercel.app/,
+  );
+  assert.doesNotMatch(calls, /--prod|fictional-token/);
+  assert.match(read("summary"), /Active preview/);
+});
+test("PROD requires approval and cannot publish to either site", (t) => {
+  const { release, plan, run, read } = fixture(t, "v0.1.0");
+  const approved = plan();
+  release("apply", approved, false);
+  release("apply", { ...approved, PROD_APPROVED: "true" });
+  assert.match(read("summary"), /PROD simulation only/);
+  run(["scripts/publish-admin.mjs"], { TARGET: "prod" }, false);
+  run(["scripts/publish-admin.mjs"], {}, false);
+  assert.throws(() => read("calls"), { code: "ENOENT" });
+});
+test("unsafe targets, unsigned context, public access and changed migrations stop before deployment", (t) => {
+  const { release, run, read } = fixture(t);
+  release("identify", { GITHUB_REF_PROTECTED: "false" }, false);
+  for (const entry of [
+    { TARGET: "prod" },
+    { VERCEL_PROJECT_ID: "wrong" },
+    { GITHUB_EVENT_NAME: "pull_request" },
+    { PUBLIC: "1" },
+    { MIGRATIONS: "1" },
+  ])
+    run(["scripts/publish-admin.mjs"], entry, false);
+  assert.doesNotMatch(read("calls"), /^deploy|^alias/m);
+});
+test("older runs cannot replace a newer release", (t) => {
+  const { run } = fixture(t);
+  for (const n of [4, 5, 6])
+    run(
+      [
+        "--input-type=module",
+        "-e",
+        `import {checkLatestDev} from './scripts/admin-history.mjs';checkLatestDev(${n})`,
+      ],
+      {},
+      n === 6,
+    );
+});
+
+test("a build with different metadata never takes the DEV address", (t) => {
+  const { run, read } = fixture(t);
+  run(["scripts/publish-admin.mjs"], { BAD_BUILD: "1" }, false);
+  assert.match(read("calls"), /^deploy/m);
+  assert.doesNotMatch(read("calls"), /^alias/m);
+});

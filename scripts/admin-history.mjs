@@ -5,6 +5,7 @@ function read(path) {
   return JSON.parse(
     execFileSync("gh", ["api", "repos/{owner}/{repo}/actions/" + path], {
       encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
     }),
   );
 }
@@ -80,4 +81,14 @@ export function rollbackCommits(target) {
     if (commit !== active.head_sha) return [active.head_sha, commit];
   }
   assert.fail("Two distinct successful Admin deliveries are required");
+}
+
+export function checkLatestDev(runNumber) {
+  assert(Number.isSafeInteger(runNumber) && runNumber > 0);
+  for (const run of recent("dev")) {
+    assert(
+      Number.isSafeInteger(run.run_number) && run.run_number < runNumber,
+      "This or a newer Admin DEV run already succeeded",
+    );
+  }
 }
