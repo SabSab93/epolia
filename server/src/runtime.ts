@@ -1,3 +1,4 @@
+import { projectReader } from './modules/project/project.ts';
 import { createApp } from './app.ts';
 import { readConfig } from './config/env.ts';
 import { factorKey } from './modules/auth/factor.ts';
@@ -20,6 +21,7 @@ export function createServerApp(env: NodeJS.ProcessEnv) {
     db,
     key,
     recordsConnection(target, businessApi, env.ADMIN_RECORDS_PRIVATE_KEY),
+    projectReader(env),
   );
   if (env.VERCEL === '1') app.set('trust proxy', 1);
   return app;

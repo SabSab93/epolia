@@ -1,3 +1,4 @@
+import type { ProjectReader } from '../project/project.ts';
 import { Router, type RequestHandler } from 'express';
 import { Permission, type PrismaClient } from '@prisma/client';
 import { bearerToken, currentSession } from './session.ts';
@@ -8,7 +9,11 @@ import {
   type RecordsConnection,
 } from '../records/records.routes.ts';
 
-export function accessRouter(db: PrismaClient, records?: RecordsConnection) {
+export function accessRouter(
+  db: PrismaClient,
+  records?: RecordsConnection,
+  project?: ProjectReader,
+) {
   const router = Router();
   function requirePermission(permission: Permission): RequestHandler {
     return async (req, res, next) => {
@@ -34,6 +39,12 @@ export function accessRouter(db: PrismaClient, records?: RecordsConnection) {
       (_req, res) => res.sendStatus(204),
     );
   }
+
+  router.get('/project', requirePermission('PROJECT'), async (_req, res) => {
+    const board = await project?.();
+    if (!board) return res.status(503).json({ code: 'PROJECT_UNAVAILABLE' });
+    return res.json(board);
+  });
 
   router.use(
     '/student-verifications',

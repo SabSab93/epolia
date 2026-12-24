@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouterHistory, type RouteRecordRaw
 import { createAdminSession, type AdminSessionTypes } from '@/domains/auth/adminSession'
 import DashboardHome from '@/domains/dashboard/views/DashboardHome.vue'
 import AdministrationHome from '@/domains/navigation/views/AdministrationHome.vue'
+import ProjectBoard from '@/domains/project/views/ProjectBoard.vue'
 import MarketingHome from '@/domains/marketing/views/MarketingHome.vue'
 import UnderConstruction from '@/domains/navigation/views/UnderConstruction.vue'
 import {
@@ -10,6 +11,7 @@ import {
   adminLoginPath,
   invitationPath,
   home,
+  project,
   marketing,
   sections,
   spaces,
@@ -67,8 +69,20 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       component: MarketingHome,
       meta: { title: marketing.title, space: marketing.path },
     },
+    ...[project, sections.sprints, sections.deliveries].map((section) => ({
+      path: section.path,
+      component: ProjectBoard,
+      props: { session, deliveries: section === sections.deliveries },
+      meta: {
+        title: section === project ? sections.sprints.title : section.title,
+        space: project.path,
+      },
+    })),
     ...spaces
-      .filter((space) => space !== home && space !== marketing && space !== administration)
+      .filter(
+        (space) =>
+          space !== home && space !== marketing && space !== administration && space !== project,
+      )
       .map((space) => ({
         path: space.path,
         component: UnderConstruction,
@@ -77,7 +91,10 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       })),
     ...Object.values(sections)
       .filter(
-        (section) => section !== sections.suggestions && section !== sections.studentVerifications,
+        (section) =>
+          section.space !== project &&
+          section !== sections.suggestions &&
+          section !== sections.studentVerifications,
       )
       .map((section) => ({
         path: section.path,
