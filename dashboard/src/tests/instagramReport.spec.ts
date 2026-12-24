@@ -1,5 +1,7 @@
-import { mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createAdminSession } from '@/domains/auth/adminSession'
+import InstagramCampaign from '@/domains/marketing/views/InstagramCampaign.vue'
 import MarketingHome from '@/domains/marketing/views/MarketingHome.vue'
 import type { IInstagramReportDto } from '@/domains/marketing/models/dtos/instagramReport.dto'
 
@@ -22,7 +24,11 @@ function render(data?: IInstagramReportDto) {
 
 describe('Instagram report', () => {
   beforeEach(() => vi.setSystemTime(new Date('2026-03-29T22:20:00Z')))
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
   it('keeps production empty until a measured report is connected', () => {
     const page = render()
     expect(page.get('select').element.value).toBe('7')
@@ -63,11 +69,73 @@ describe('Instagram report', () => {
     { source: 'direct' },
     { collectedAt: 'invalid' },
     { days: report.days.slice(1) },
+    { days: [null, ...report.days.slice(1)] as unknown as IInstagramReportDto['days'] },
     { days: [report.days[1]!, ...report.days.slice(1)] },
     { days: [{ date: '2026-03-30', sessions: -1 }, ...report.days.slice(1)] },
   ])('rejects unrelated or incomplete reports', (patch) => {
     const page = render({ ...report, ...patch })
     expect(page.get('dd').text()).toBe('Indisponible')
     expect(page.find('ol').exists()).toBe(false)
+  })
+})
+
+describe('Instagram campaign in DEV', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    document.body.replaceChildren()
+  })
+  it('keeps the approved test URL, opens a separate tab and supports a manual copy', async () => {
+    const page = mount(InstagramCampaign, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    const url =
+      'https://epolia-dev.vercel.app/?utm_source=instagram&utm_medium=social&utm_campaign=lancement_epolia'
+    expect(page.get('textarea').element.value).toBe(url)
+    expect(page.get('a[target="_blank"]').attributes('href')).toBe(url)
+    expect(page.get('a[target="_blank"]').attributes('rel')).toContain('noreferrer')
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(Error('denied'))
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    await page.get('button').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(url)
+    expect(page.get('[role=status]').text()).toContain('copié')
+    await page.get('button').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(page.get('textarea').element)
+    expect(page.get('textarea').element.selectionEnd).toBe(url.length)
+    page.unmount()
+  })
+  it('requests only the Admin API, refreshes the graph and clears it on a disabled response', async () => {
+    vi.setSystemTime(new Date('2026-03-29T22:20:00Z'))
+    const fetchReport = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(report))
+      .mockResolvedValueOnce(Response.json({ code: 'ANALYTICS_DISABLED' }, { status: 503 }))
+    vi.stubGlobal('fetch', fetchReport)
+    const page = mount(MarketingHome, {
+      props: { session: createAdminSession() },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    await flushPromises()
+    expect(fetchReport.mock.calls[0][0]).toBe(
+      '/api/admin/marketing/instagram?start=2026-03-24&end=2026-03-30',
+    )
+    expect(page.get('dd').text()).toBe('182')
+    await page.get('select').setValue('30')
+    await flushPromises()
+    expect(fetchReport.mock.calls[1][0]).toBe(
+      '/api/admin/marketing/instagram?start=2026-03-01&end=2026-03-30',
+    )
+    expect(page.text()).toContain('n’est pas raccordé')
+    expect(page.find('button').exists()).toBe(false)
+    expect(page.find('ol').exists()).toBe(false)
+    expect(page.get('dd').text()).toBe('Indisponible')
+    page.unmount()
   })
 })

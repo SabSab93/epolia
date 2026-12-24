@@ -1,3 +1,4 @@
+import { instagramReport } from './modules/marketing/instagram.ts';
 import { projectReader } from './modules/project/project.ts';
 import { createApp } from './app.ts';
 import { readConfig } from './config/env.ts';
@@ -22,6 +23,7 @@ export function createServerApp(env: NodeJS.ProcessEnv) {
     key,
     recordsConnection(target, businessApi, env.ADMIN_RECORDS_PRIVATE_KEY),
     projectReader(env),
+    instagramReport(env),
   );
   if (env.VERCEL === '1') app.set('trust proxy', 1);
   return app;

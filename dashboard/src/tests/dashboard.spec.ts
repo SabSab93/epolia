@@ -55,13 +55,13 @@ describe('Tableau de bord', () => {
   it.each([
     ['Suivi des sprints', '/gestion-de-projet/sprints', 'Gestion de projet'],
     ['Livraisons DORA', '/gestion-de-projet/livraisons', 'Gestion de projet'],
-    ['Livrables marketing', '/marketing/livrables', 'Marketing'],
+    ['Campagne Instagram', '/marketing/livrables', 'Marketing'],
     ['Mettre à jour les prestations', '/administration/prestations', 'Administration Epolia'],
   ])('ouvre la rubrique %s et conserve son espace actif', async (label, path, space) => {
     const { page, router } = await openPage()
     const link = page.get(`main a[href="${path}"]`)
     expect(link.text()).toContain(label)
-    const upcoming = space !== 'Gestion de projet'
+    const upcoming = space === 'Administration Epolia'
     expect(link.text().includes('À venir')).toBe(upcoming)
     await link.trigger('click')
     await flushPromises()

@@ -18,6 +18,7 @@ export function createApp(
   key?: Buffer,
   records?: RecordsConnection,
   project?: ProjectReader,
+  instagram?: express.RequestHandler,
 ) {
   const app = express();
   app.use(helmet());
@@ -38,7 +39,7 @@ export function createApp(
     app.use(
       '/api/admin',
       authRouter(db, key),
-      accessRouter(db, records, project),
+      accessRouter(db, records, project, instagram),
     );
   }
   app.use((_req, res) => {

@@ -58,7 +58,6 @@
             :label="sections.campaigns.title"
             :to="sections.campaigns.path"
             :icon="IconCalendar"
-            upcoming
           />
         </DashboardSection>
       </div>

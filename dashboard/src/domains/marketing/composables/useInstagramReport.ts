@@ -1,4 +1,6 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { ApiError, requestJson, isRecord } from '@/shared/api/apiClient'
+import { expiredSessionMessage, type AdminSessionTypes } from '@/domains/auth/adminSession'
 import type { IInstagramReportDto } from '@/domains/marketing/models/dtos/instagramReport.dto'
 
 export const campaign = 'lancement_epolia'
@@ -19,9 +21,20 @@ function isDate(value: string) {
   )
 }
 
+function validDays(days: unknown) {
+  return (
+    Array.isArray(days) &&
+    days.every(
+      (item) =>
+        isRecord(item) && typeof item.date === 'string' && Number.isSafeInteger(item.sessions),
+    )
+  )
+}
+
 function summarize(report: IInstagramReportDto | undefined, start: string, end: string) {
   if (
     !report ||
+    !validDays(report.days) ||
     report.campaign !== campaign ||
     report.source !== 'instagram' ||
     report.medium !== 'social' ||
@@ -60,7 +73,10 @@ function summarize(report: IInstagramReportDto | undefined, start: string, end: 
   }
 }
 
-export function useInstagramReport(getReport: () => IInstagramReportDto | undefined) {
+export function useInstagramReport(
+  getReport: () => IInstagramReportDto | undefined,
+  session?: AdminSessionTypes,
+) {
   const period = ref('7')
   const today = parisDate.format(new Date())
   const start = ref('')
@@ -73,11 +89,61 @@ export function useInstagramReport(getReport: () => IInstagramReportDto | undefi
       return 'La date de fin doit être égale ou postérieure à la date de début.'
     return ''
   })
-  const summary = computed(() => {
+  const range = computed(() => {
     if (error.value) return null
-    if (custom.value) return summarize(getReport(), start.value, end.value)
+    if (custom.value) return { start: start.value, end: end.value }
     const first = new Date(Date.parse(today) - (Number(period.value) - 1) * dayMs)
-    return summarize(getReport(), first.toISOString().slice(0, 10), today)
+    return { start: first.toISOString().slice(0, 10), end: today }
   })
-  return { period, custom, start, end, error, summary }
+  const measured = ref<IInstagramReportDto>()
+  const loading = ref(false)
+  const notice = ref('')
+  const retry = ref(0)
+  const canRetry = ref(false)
+  watch(
+    [range, retry],
+    async ([dates], _, onCleanup) => {
+      measured.value = undefined
+      loading.value = false
+      notice.value = ''
+      canRetry.value = false
+      if (!dates || !session) return
+      const request = new AbortController()
+      onCleanup(() => request.abort())
+      loading.value = true
+      try {
+        const data = await requestJson(
+          `/api/admin/marketing/instagram?${new URLSearchParams(dates)}`,
+          AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+          { token: session.token() },
+        )
+        if (request.signal.aborted) return
+        if (!isRecord(data) || !validDays(data.days)) throw Error('Incomplete report')
+        measured.value = data as unknown as IInstagramReportDto
+      } catch (cause) {
+        if (request.signal.aborted) return
+        if (cause instanceof ApiError && cause.status === 401)
+          session.signOut(expiredSessionMessage)
+        else if (cause instanceof ApiError && cause.status === 403)
+          notice.value = 'Accès aux mesures refusé.'
+        else if (cause instanceof ApiError && cause.code === 'ANALYTICS_DISABLED')
+          notice.value =
+            'Google Analytics 4 n’est pas raccordé. Le lien DEV permet de tester l’ouverture de l’accueil. Les visites ne sont pas mesurées.'
+        else {
+          canRetry.value = true
+          notice.value =
+            'Le relevé est inaccessible ou incomplet. Vérifiez la période ou réessayez.'
+        }
+      } finally {
+        if (!request.signal.aborted) loading.value = false
+      }
+    },
+    { immediate: true },
+  )
+  const summary = computed(() =>
+    range.value
+      ? summarize(session ? measured.value : getReport(), range.value.start, range.value.end)
+      : null,
+  )
+  return { period, custom, start, end, error, summary, loading, notice, retry, canRetry }
 }

@@ -30,6 +30,12 @@ test('independent section grants, direct requests and concurrent changes to full
   });
   const admin = 'Bearer ' + (await startSession(db, first.id, true)).token;
   const user = 'Bearer ' + (await startSession(db, member.id, true)).token;
+  const marketing = '/api/admin/marketing/instagram';
+  await api.get(marketing).expect(401);
+  await api
+    .get(marketing)
+    .set('Authorization', admin)
+    .expect(503, { code: 'ANALYTICS_DISABLED' });
   const team = '/api/admin/team';
   const save = (auth: string, id: string, permissions: unknown) =>
     api
@@ -86,6 +92,10 @@ test('independent section grants, direct requests and concurrent changes to full
     ['PROJECT', 'SERVICES'],
   ]) {
     await save(admin, member.id, permissions).expect(204);
+    await api
+      .get(marketing)
+      .set('Authorization', user)
+      .expect(permissions.includes('MARKETING') ? 503 : 403);
     for (const permission of [
       'PROJECT',
       'MARKETING',
