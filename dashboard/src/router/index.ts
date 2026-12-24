@@ -3,6 +3,7 @@ import { createAdminSession, type AdminSessionTypes } from '@/domains/auth/admin
 import DashboardHome from '@/domains/dashboard/views/DashboardHome.vue'
 import AdministrationHome from '@/domains/navigation/views/AdministrationHome.vue'
 import ProjectBoard from '@/domains/project/views/ProjectBoard.vue'
+import InstagramCampaign from '@/domains/marketing/views/InstagramCampaign.vue'
 import MarketingHome from '@/domains/marketing/views/MarketingHome.vue'
 import UnderConstruction from '@/domains/navigation/views/UnderConstruction.vue'
 import {
@@ -67,7 +68,13 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
     {
       path: marketing.path,
       component: MarketingHome,
+      props: { session },
       meta: { title: marketing.title, space: marketing.path },
+    },
+    {
+      path: sections.campaigns.path,
+      component: InstagramCampaign,
+      meta: { title: sections.campaigns.title, space: marketing.path },
     },
     ...[project, sections.sprints, sections.deliveries].map((section) => ({
       path: section.path,
@@ -93,6 +100,7 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       .filter(
         (section) =>
           section.space !== project &&
+          section !== sections.campaigns &&
           section !== sections.suggestions &&
           section !== sections.studentVerifications,
       )

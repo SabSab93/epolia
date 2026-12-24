@@ -1,3 +1,4 @@
+import { instagramReport } from '../marketing/instagram.ts';
 import type { ProjectReader } from '../project/project.ts';
 import { Router, type RequestHandler } from 'express';
 import { Permission, type PrismaClient } from '@prisma/client';
@@ -13,6 +14,7 @@ export function accessRouter(
   db: PrismaClient,
   records?: RecordsConnection,
   project?: ProjectReader,
+  instagram: RequestHandler = instagramReport({}),
 ) {
   const router = Router();
   function requirePermission(permission: Permission): RequestHandler {
@@ -40,6 +42,7 @@ export function accessRouter(
     );
   }
 
+  router.get('/marketing/instagram', requirePermission('MARKETING'), instagram);
   router.get('/project', requirePermission('PROJECT'), async (_req, res) => {
     const board = await project?.();
     if (!board) return res.status(503).json({ code: 'PROJECT_UNAVAILABLE' });

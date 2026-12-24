@@ -64,6 +64,22 @@
           </div>
         </dl>
       </div>
+      <BaseTitle level="h3">Sessions Instagram par jour</BaseTitle>
+      <p v-if="loading" role="status">Lecture des visites…</p>
+      <div
+        v-else-if="!error && !summary"
+        class="mt-epolia-xs rounded-epolia bg-epolia-canvas p-epolia-md"
+      >
+        <p role="status">
+          {{
+            notice ||
+            'Aucun relevé complet pour cette période. Le graphique sera disponible dès réception des mesures quotidiennes.'
+          }}
+        </p>
+        <button v-if="canRetry" class="admin-action mt-epolia-sm" @click="retry++">
+          Actualiser le relevé
+        </button>
+      </div>
       <ol v-if="summary" class="grid gap-epolia-xs tabular-nums" aria-label="Visites par jour">
         <li v-for="bar in summary.bars" :key="bar.date" class="flex items-center gap-epolia-xs">
           <time :datetime="bar.date">{{ bar.label }}</time>
@@ -80,6 +96,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import type { AdminSessionTypes } from '@/domains/auth/adminSession'
 import { RouterLink } from 'vue-router'
 import { campaign, useInstagramReport } from '@/domains/marketing/composables/useInstagramReport'
 import type { IInstagramReportDto } from '@/domains/marketing/models/dtos/instagramReport.dto'
@@ -87,6 +104,7 @@ import { marketing, sections } from '@/domains/navigation/spaces'
 import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const props = defineProps<{ report?: IInstagramReportDto }>()
-const { period, custom, start, end, error, summary } = useInstagramReport(() => props.report)
+const props = defineProps<{ report?: IInstagramReportDto; session?: AdminSessionTypes }>()
+const { period, custom, start, end, error, summary, loading, notice, retry, canRetry } =
+  useInstagramReport(() => props.report, props.session)
 </script>

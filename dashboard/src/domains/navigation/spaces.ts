@@ -28,7 +28,7 @@ export const sections = {
   deliveries: { path: project.path + '/livraisons', title: 'Livraisons DORA', space: project },
   campaigns: {
     path: marketing.path + '/livrables',
-    title: 'Livrables marketing',
+    title: 'Campagne Instagram',
     space: marketing,
   },
   studentVerifications: {
