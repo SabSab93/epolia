@@ -5,6 +5,9 @@
       class="grid gap-epolia-md"
       aria-labelledby="verification-queue-heading"
     >
+      <RouterLink class="admin-action inline-flex w-fit items-center" :to="administration.path"
+        >Retour à l’administration</RouterLink
+      >
       <header class="flex flex-wrap items-center justify-between gap-epolia-sm">
         <BaseTitle id="verification-queue-heading" level="h1" tabindex="-1">
           Dossiers à traiter
@@ -21,6 +24,10 @@
         </button>
       </header>
 
+      <p class="text-epolia-text-secondary">
+        Seuls les justificatifs déposés depuis moins de 30 jours, contrôlés par l’antivirus et en
+        attente de décision peuvent apparaître ici.
+      </p>
       <div role="status" class="grid gap-epolia-xs">
         <p v-if="notice" class="rounded-epolia bg-epolia-secondary-hover p-epolia-sm">
           {{ notice }}
@@ -36,19 +43,6 @@
           Aucun dossier à traiter.
         </p>
       </div>
-      <div v-if="queueError" class="grid gap-epolia-sm">
-        <p role="alert" class="admin-error">{{ queueError }}</p>
-        <button
-          v-if="!accessDenied"
-          type="button"
-          class="admin-action w-fit"
-          :disabled="loadingQueue"
-          @click="loadQueue()"
-        >
-          Réessayer
-        </button>
-      </div>
-
       <div
         v-if="items.length"
         class="min-w-0 overflow-hidden rounded-epolia border border-epolia-border bg-epolia-surface"
@@ -80,8 +74,21 @@
           </li>
         </ul>
       </div>
+      <div v-if="queueError" class="grid gap-epolia-sm">
+        <p role="alert" class="admin-error">{{ queueError }}</p>
+        <button
+          v-if="!accessDenied"
+          id="verification-retry"
+          type="button"
+          class="admin-action w-fit"
+          :disabled="loadingQueue"
+          @click="loadQueue(retryCursor)"
+        >
+          Réessayer
+        </button>
+      </div>
       <button
-        v-if="cursor"
+        v-else-if="cursor"
         type="button"
         class="admin-action w-fit"
         :disabled="loadingQueue"
@@ -312,6 +319,8 @@
 </template>
 
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
+import { administration } from '@/domains/navigation/spaces'
 import IconBack from '~icons/material-symbols/arrow-back'
 import IconNext from '~icons/material-symbols/chevron-right'
 import IconDownload from '~icons/material-symbols/download'
@@ -345,6 +354,7 @@ const {
   pendingSetup,
   retryDetail,
   queueError,
+  retryCursor,
   detailError,
   actionError,
   fieldError,

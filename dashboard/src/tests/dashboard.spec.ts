@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createWebHistory } from 'vue-router'
 import { mockAdmin, submitLogin } from '@/tests/adminFixture'
 import App from '@/App.vue'
+import { releaseLabel } from '@/domains/navigation/release'
 import { createAdminRouter } from '@/router'
 
 let app: VueWrapper | undefined
@@ -25,14 +26,30 @@ async function openPage(path = '/', history = createMemoryHistory()) {
 }
 
 describe('Tableau de bord', () => {
+  it('displays the Admin build at the bottom of the navigation without an extra link', async () => {
+    const { page } = await openPage()
+    expect(page.get('aside > :last-child').text()).toContain(
+      'Version Admin ' + import.meta.env.ADMIN_RELEASE,
+    )
+    expect(releaseLabel('1.2.3', 'dev', 'dev-v1.2.3-rc0')).toBe('DEV · dev-v1.2.3-rc0')
+    expect(releaseLabel('1.2.3', 'prod', 'v1.2.3')).toBe('PROD · v1.2.3')
+    expect(releaseLabel('1.2.3', 'dev', '', 'b'.repeat(40))).toBe('DEV · 1.2.3 · bbbbbbb')
+    expect(() => releaseLabel('1.2.3', 'dev', 'v1.2.3')).toThrow()
+    expect(() => releaseLabel('1.2.3', 'prod', 'dev-v1.2.3-rc0')).toThrow()
+    expect(() => releaseLabel('1.2.3', 'prod', 'v1.2.4')).toThrow()
+  })
   it('places available operations first and keeps keyboard links in visual order', async () => {
     const { page } = await openPage()
-    const links = page.get('.admin-access-grid').findAll('a')
-    expect(links.slice(0, 2).map((link) => link.text())).toEqual([
-      'Justificatifs étudiants',
+    const links = page.findAll('.admin-access-grid a')
+    expect(links.slice(0, 6).map((link) => link.text())).toEqual([
+      'Suivi des sprints',
+      'Livraisons DORA',
+      'Visites depuis Instagram',
+      'Campagne Instagram',
+      'Dossiers étudiants',
       'Accès de l’équipe',
     ])
-    expect(links.slice(2).every((link) => link.text().includes('À venir'))).toBe(true)
+    expect(links.slice(6).every((link) => link.text().includes('À venir'))).toBe(true)
     expect(links.every((link) => link.attributes('tabindex') === undefined)).toBe(true)
   })
 
@@ -45,11 +62,13 @@ describe('Tableau de bord', () => {
   })
   it('opens the team shortcut on the correct section for full access', async () => {
     const { page } = await openPage()
-    const team = page.get('main a[href="/administration#equipe"]')
+    const team = page.get('main a[href="/administration/equipe"]')
     expect(team.text()).toBe('Accès de l’équipe')
     await team.trigger('click')
     await flushPromises()
     expect(document.activeElement).toBe(page.get('#equipe').element)
+    expect(page.get('main').text()).not.toContain('Justificatifs étudiants')
+    expect(page.find('main a[href*="justificatifs"]').exists()).toBe(false)
   })
 
   it.each([
@@ -71,9 +90,11 @@ describe('Tableau de bord', () => {
     expect(page.get('main').text().includes('En cours de construction')).toBe(upcoming)
     expect(page.get('nav a[aria-current="location"]').text()).toBe(space)
     expect(document.activeElement).toBe(page.get('main').element)
-    await page.get('main a[href="/"]').trigger('click')
+    await page
+      .get(upcoming ? 'main a[href="/administration"]' : 'main a[href="/"]')
+      .trigger('click')
     await flushPromises()
-    expect(page.get('h1').text()).toBe('Tableau de bord')
+    expect(page.get('h1').text()).toBe(upcoming ? 'Administration Epolia' : 'Tableau de bord')
   })
   it('retrouve la carte et la position de lecture après Précédent', async () => {
     const { page, router } = await openPage('/', createWebHistory())

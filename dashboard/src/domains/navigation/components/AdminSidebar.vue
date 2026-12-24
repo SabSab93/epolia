@@ -58,6 +58,12 @@
         <BaseIcon :icon="IconLogout" :size="20" />Se déconnecter
       </button>
     </nav>
+    <p
+      :class="expanded ? 'block' : 'hidden'"
+      class="mt-auto px-epolia-md pb-epolia-lg pt-epolia-sm text-center text-epolia-body-small tabular-nums wrap-anywhere lg:block"
+    >
+      <span class="sr-only">Version Admin </span>{{ release }}
+    </p>
   </aside>
 </template>
 
@@ -72,6 +78,7 @@ import type { AdminSessionTypes } from '@/domains/auth/adminSession'
 import { canVisit, spaces } from '@/domains/navigation/spaces'
 import { useAdminSidebar } from '@/domains/navigation/composables/useAdminSidebar'
 
+const release = import.meta.env.ADMIN_RELEASE
 const { session } = defineProps<{ session: AdminSessionTypes }>()
 const visibleSpaces = computed(() => spaces.filter((space) => canVisit(session, space.path)))
 const { route, expanded, toggle, closeMenu } = useAdminSidebar()

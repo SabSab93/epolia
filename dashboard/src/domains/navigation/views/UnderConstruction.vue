@@ -1,10 +1,10 @@
 <template>
   <div class="grid grid-cols-1 justify-items-start gap-epolia-lg">
     <RouterLink
-      to="/"
+      :to="administration.path"
       class="inline-flex min-h-epolia-2xl items-center gap-epolia-xs rounded-epolia text-epolia-body-small font-semibold text-epolia-primary hover:underline"
     >
-      <BaseIcon :icon="IconBack" :size="20" />Retour à l’accueil
+      <BaseIcon :icon="IconBack" :size="20" />Retour à l’administration
     </RouterLink>
     <BaseTitle level="h1" class="min-w-0 max-w-full">{{ title }}</BaseTitle>
     <BaseCard class="w-full">
@@ -20,6 +20,7 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue'
+import { administration } from '@/domains/navigation/spaces'
 import { RouterLink } from 'vue-router'
 import IconBack from '~icons/material-symbols/arrow-back'
 import BaseCard from '@/shared/components/BaseCard.vue'

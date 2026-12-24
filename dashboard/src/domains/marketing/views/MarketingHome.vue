@@ -81,15 +81,19 @@
         </button>
       </div>
       <ol v-if="summary" class="grid gap-epolia-xs tabular-nums" aria-label="Visites par jour">
-        <li v-for="bar in summary.bars" :key="bar.date" class="flex items-center gap-epolia-xs">
+        <li
+          v-for="bar in summary.bars"
+          :key="bar.date"
+          class="grid grid-cols-[1fr_auto] items-center gap-epolia-xs"
+        >
           <time :datetime="bar.date">{{ bar.label }}</time>
-          <div aria-hidden="true" class="flex-1 rounded-epolia bg-epolia-canvas">
+          <strong>{{ bar.value }}</strong>
+          <div aria-hidden="true" class="col-span-full rounded-epolia bg-epolia-canvas">
             <div
               class="h-epolia-sm rounded-epolia bg-epolia-primary"
               :style="{ width: bar.width }"
             ></div>
           </div>
-          <strong>{{ bar.value }}</strong>
         </li>
       </ol>
     </BaseCard>

@@ -416,3 +416,53 @@ describe('Dossiers étudiants à traiter', () => {
     },
   )
 })
+
+it('retries the next page without dropping prior students or duplicating the cursor action', async () => {
+  const second = { ...clean, id: 'de904910-7828-435d-9f4f-85557cf327a7' }
+  let attempts = 0
+  mockApi((url) => {
+    if (url === queue) return Response.json({ items: [clean], nextCursor: clean.id })
+    expect(url).toBe(queue + '&after=' + clean.id)
+    return ++attempts === 1 ? new Response(null, { status: 503 }) : list(clean, second)
+  })
+  const page = await openPage()
+  await logIn(page)
+  await button(page, 'Afficher la suite')!.trigger('click')
+  await flushPromises()
+  expect(button(page, 'Afficher la suite')).toBeUndefined()
+  expect(document.activeElement).toBe(button(page, 'Réessayer')!.element)
+  expect(page.find('#verification-open-' + clean.id).exists()).toBe(true)
+  await button(page, 'Réessayer')!.trigger('click')
+  await flushPromises()
+  expect(attempts).toBe(2)
+  expect(page.findAll('[id^=verification-open-]')).toHaveLength(2)
+  expect(document.activeElement).toBe(page.get('#verification-open-' + second.id).element)
+})
+
+it('explains server authorization failures without presenting an empty queue', async () => {
+  mockApi(() => Response.json({ code: 'BUSINESS_API_ACCESS_DENIED' }, { status: 503 }))
+  const page = await openPage()
+  await logIn(page)
+  expect(page.get('[role=alert]').text()).toContain('refuse la connexion')
+  expect(page.text()).not.toContain('Aucun dossier à traiter')
+})
+
+it('retains a reviewable record when only its file is missing and requires a fresh read', async () => {
+  mockApi((url) =>
+    url === queue
+      ? list(clean)
+      : url === detailRequest
+        ? Response.json(clean)
+        : Response.json({ code: 'STUDENT_DOCUMENT_NOT_FOUND' }, { status: 404 }),
+  )
+  const page = await openPage()
+  await logIn(page)
+  await openDetail(page)
+  await button(page, 'Télécharger le justificatif')!.trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('pièce est introuvable')
+  expect(button(page, 'Approuver')).toBeUndefined()
+  await button(page, 'Retour aux dossiers')!.trigger('click')
+  await flushPromises()
+  expect(page.find('#verification-open-' + clean.id).exists()).toBe(true)
+})

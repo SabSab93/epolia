@@ -1,23 +1,17 @@
 <template>
   <div class="grid grid-cols-1 gap-epolia-lg">
     <BaseTitle level="h1">{{ administration.title }}</BaseTitle>
-    <div class="admin-access-grid">
+    <div v-if="session.allows('STUDENT_RECORDS')" class="admin-access-grid">
       <AdministrationLinks :session="session" />
     </div>
-    <section
-      v-if="session.allows('FULL')"
-      id="equipe"
-      tabindex="-1"
-      aria-label="Accès de l’équipe"
-      class="min-w-0 scroll-mt-epolia-lg"
-    >
-      <TeamAccess :session="session" />
-    </section>
+    <div v-if="session.allows('SERVICES') || session.allows('REPORTS')" class="grid gap-epolia-sm">
+      <BaseTitle>À venir</BaseTitle>
+      <div class="admin-access-grid"><AdministrationLinks :session="session" upcoming /></div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import TeamAccess from '@/domains/auth/components/TeamAccess.vue'
 import type { AdminSessionTypes } from '@/domains/auth/adminSession'
 import { administration } from '@/domains/navigation/spaces'
 import AdministrationLinks from '@/domains/navigation/components/AdministrationLinks.vue'

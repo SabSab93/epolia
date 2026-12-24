@@ -37,11 +37,16 @@ test('independent section grants, direct requests and concurrent changes to full
     .set('Authorization', admin)
     .expect(503, { code: 'ANALYTICS_DISABLED' });
   const team = '/api/admin/team';
-  const save = (auth: string, id: string, permissions: unknown) =>
+  const save = (
+    auth: string,
+    id: string,
+    permissions: unknown,
+    expectedPermissions: string[] = [],
+  ) =>
     api
       .put(team + '/' + id + '/permissions')
       .set('Authorization', auth)
-      .send({ permissions });
+      .send({ permissions, expectedPermissions });
   const access = (permission: string) =>
     api.get('/api/admin/access/' + permission).set('Authorization', user);
   await api.get('/api/admin/project').expect(401);
@@ -67,7 +72,9 @@ test('independent section grants, direct requests and concurrent changes to full
     'permissions',
   ]);
   await save(user, member.id, ['FULL']).expect(403);
-  await save(admin, first.id, []).expect(409, { code: 'LAST_FULL_ACCESS' });
+  await save(admin, first.id, [], ['FULL']).expect(409, {
+    code: 'LAST_FULL_ACCESS',
+  });
   await assert.rejects(
     owner.account.update({
       where: { id: first.id },
@@ -84,6 +91,12 @@ test('independent section grants, direct requests and concurrent changes to full
   ]) {
     await save(admin, member.id, invalid).expect(400);
   }
+  await api
+    .put(team + '/' + member.id + '/permissions')
+    .set('Authorization', admin)
+    .send({ permissions: ['FULL'] })
+    .expect(400);
+  let previous: string[] = [];
   for (const permissions of [
     [],
     ['MARKETING'],
@@ -91,7 +104,8 @@ test('independent section grants, direct requests and concurrent changes to full
     ['MARKETING', 'STUDENT_RECORDS', 'REPORTS'],
     ['PROJECT', 'SERVICES'],
   ]) {
-    await save(admin, member.id, permissions).expect(204);
+    await save(admin, member.id, permissions, previous).expect(204);
+    previous = permissions;
     await api
       .get(marketing)
       .set('Authorization', user)
@@ -122,12 +136,16 @@ test('independent section grants, direct requests and concurrent changes to full
       .set('Authorization', user)
       .expect(permissions.includes('SERVICES') ? 503 : 403);
   }
-  await save(admin, member.id, ['FULL']).expect(204);
+  await save(admin, member.id, ['FULL'], ['MARKETING']).expect(409, {
+    code: 'PERMISSIONS_CHANGED',
+  });
+  await access('MARKETING').expect(403);
+  await save(admin, member.id, ['FULL'], previous.reverse()).expect(204);
   await access('MARKETING').expect(204);
   await api.get(team).set('Authorization', user).expect(200);
   const results = await Promise.all([
-    save(admin, first.id, []),
-    save(user, member.id, []),
+    save(admin, first.id, [], ['FULL']),
+    save(user, member.id, [], ['FULL']),
   ]);
   assert.deepEqual(results.map((r) => r.status).sort(), [204, 409]);
   assert.equal(

@@ -63,6 +63,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   const pendingSetup = ref(false)
   const retryDetail = ref(false)
   const queueError = ref('')
+  const retryCursor = ref<string>()
   const detailError = ref('')
   const actionError = ref('')
   const fieldError = ref('')
@@ -175,6 +176,8 @@ export function useStudentVerifications(session: AdminSessionTypes) {
       const candidates = page.items.filter(
         (item) => isReviewable(item) && !unavailableIds.has(item.id),
       )
+      const firstNew =
+        after && candidates.find(({ id }) => !items.value.some((item) => item.id === id))
       items.value = after
         ? [
             ...items.value,
@@ -182,9 +185,22 @@ export function useStudentVerifications(session: AdminSessionTypes) {
           ]
         : candidates
       cursor.value = page.nextCursor
+      retryCursor.value = undefined
+      if (firstNew) focus('verification-open-' + firstNew.id)
     } catch (error) {
       if (signal.aborted || handleAccessError(error)) return
-      queueError.value = 'La liste n’a pas pu être chargée.'
+      retryCursor.value = after
+      if (error instanceof ApiError && error.code === 'BUSINESS_API_ACCESS_DENIED')
+        queueError.value =
+          'Le serveur étudiant refuse la connexion de l’Admin. Le raccordement doit être vérifié. Aucun dossier n’a pu être consulté.'
+      else if (error instanceof ApiError && error.status === 503)
+        queueError.value =
+          'Le serveur des dossiers étudiants est indisponible. Réessayez dans quelques instants.'
+      else
+        queueError.value = after
+          ? 'La suite des dossiers n’a pas pu être chargée.'
+          : 'La liste n’a pas pu être chargée. Réessayez dans quelques instants.'
+      if (after) focus('verification-retry')
     } finally {
       if (!signal.aborted) loadingQueue.value = false
     }
@@ -281,7 +297,13 @@ export function useStudentVerifications(session: AdminSessionTypes) {
       notice.value = 'Téléchargement lancé.'
     } catch (error) {
       if (signal.aborted || handleAccessError(error)) return
-      if (error instanceof ApiError && error.status === 404) {
+      if (error instanceof ApiError && error.code === 'STUDENT_DOCUMENT_NOT_FOUND') {
+        detail.value = undefined
+        retryDetail.value = true
+        detailError.value =
+          'La pièce est introuvable. Vérifiez à nouveau le dossier avant toute décision.'
+        focus('verification-detail-heading')
+      } else if (error instanceof ApiError && error.status === 404) {
         showUnavailable(item.id, 'Cette pièce n’est plus téléchargeable.')
       } else {
         actionError.value = 'Le téléchargement a échoué. Réessayez.'
@@ -391,6 +413,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
     pendingSetup,
     retryDetail,
     queueError,
+    retryCursor,
     detailError,
     actionError,
     fieldError,

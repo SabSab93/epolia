@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouterHistory, type RouteRecordRaw } from 'vue-router'
 import { createAdminSession, type AdminSessionTypes } from '@/domains/auth/adminSession'
 import DashboardHome from '@/domains/dashboard/views/DashboardHome.vue'
+import TeamAccess from '@/domains/auth/components/TeamAccess.vue'
 import AdministrationHome from '@/domains/navigation/views/AdministrationHome.vue'
 import ProjectBoard from '@/domains/project/views/ProjectBoard.vue'
 import InstagramCampaign from '@/domains/marketing/views/InstagramCampaign.vue'
@@ -15,7 +16,7 @@ import {
   project,
   marketing,
   sections,
-  spaces,
+  team,
 } from '@/domains/navigation/spaces'
 
 declare module 'vue-router' {
@@ -38,6 +39,12 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       component: AdministrationHome,
       props: { session },
       meta: { title: administration.title, space: administration.path },
+    },
+    {
+      path: team.path,
+      component: TeamAccess,
+      props: { session },
+      meta: { title: team.title, space: team.path },
     },
     {
       path: invitationPath,
@@ -85,17 +92,6 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
         space: project.path,
       },
     })),
-    ...spaces
-      .filter(
-        (space) =>
-          space !== home && space !== marketing && space !== administration && space !== project,
-      )
-      .map((space) => ({
-        path: space.path,
-        component: UnderConstruction,
-        props: { title: space.title, icon: space.icon },
-        meta: { title: space.title, space: space.path },
-      })),
     ...Object.values(sections)
       .filter(
         (section) =>
@@ -117,11 +113,11 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
     routes,
     scrollBehavior(to, from, savedPosition) {
       const main = document.getElementById('contenu')
-      if (to.path === administration.path && to.hash === '#equipe' && session.allows('FULL')) {
-        const team = document.getElementById('equipe')
-        if (team) {
-          team.focus({ preventScroll: true })
-          return { el: team }
+      if (to.path === team.path && session.allows('FULL')) {
+        const heading = document.getElementById('equipe')
+        if (heading) {
+          heading.focus({ preventScroll: true })
+          return { el: heading }
         }
       }
       if (main && from.matched.length && to.path !== from.path) {
@@ -141,6 +137,8 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
   router.beforeEach(async (to, from) => {
     to.meta.session = session
     const path = to.matched[0]?.path
+    if (path === administration.path && to.hash === '#equipe')
+      return { path: team.path, replace: true }
     if (path === invitationPath) return true
     if (path === adminLoginPath) return session.signedIn.value ? home.path : true
     if (from.path !== adminLoginPath) await session.refresh()
