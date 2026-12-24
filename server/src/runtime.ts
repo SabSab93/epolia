@@ -2,9 +2,10 @@ import { createApp } from './app.ts';
 import { readConfig } from './config/env.ts';
 import { factorKey } from './modules/auth/factor.ts';
 import { createPrismaClient } from './prisma/client.ts';
+import { recordsConnection } from './modules/records/records.routes.ts';
 
 export function createServerApp(env: NodeJS.ProcessEnv) {
-  const { target } = readConfig(env);
+  const { target, businessApi } = readConfig(env);
   if (
     target === 'dev' &&
     (!env.ADMIN_DATABASE_URL || env.ADMIN_MIGRATION_URL)
@@ -15,7 +16,11 @@ export function createServerApp(env: NodeJS.ProcessEnv) {
 
   const key = factorKey(env.ADMIN_FACTOR_KEY);
   const db = createPrismaClient(env.ADMIN_DATABASE_URL, env);
-  const app = createApp(db, key);
+  const app = createApp(
+    db,
+    key,
+    recordsConnection(target, businessApi, env.ADMIN_RECORDS_PRIVATE_KEY),
+  );
   if (env.VERCEL === '1') app.set('trust proxy', 1);
   return app;
 }

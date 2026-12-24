@@ -9,9 +9,20 @@ Dans le dépôt `epolia`, `dashboard/` contient le tableau de bord Vue et `serve
 | Application publique `epolia-front` | `VITE_API_URL` du Front, API métier sur Render en DEV et PP | Profils, justificatifs et décisions métier |
 | Tableau de bord `dashboard/` | `/api` sur la même adresse Vercel, servi par `server/` | Connexion interne, double authentification, sessions et habilitations |
 | Serveur Admin | Supabase du projet `epolia-admin-dev`, schéma `admin` | Comptes internes uniquement, sans accès à la base de Mélissa |
-| Serveur Admin vers le Back public | `BUSINESS_API_URL` sur Render, échange à développer | Les décisions sur les dossiers et les demandes de prestations restent bloquées |
+| Serveur Admin vers le Back public | `BUSINESS_API_URL` sur Render en DEV | Justificatifs en simulation locale. Les demandes de prestations restent en attente. |
 
-Exemple pour un dossier étudiant. À terme, l’Admin transmettra sa décision au Back métier après vérification des droits. Le Back l’enregistrera. L’application publique lira la réponse via son API habituelle. Le contrat entre serveurs reste à réaliser dans [Back #229](https://github.com/SabSab93/epolia-back/issues/229) et [Admin #30](https://github.com/SabSab93/epolia/issues/30). Renseigner une adresse seule ne donne aucun droit.
+L’étudiant dépose son certificat auprès du Back. Un agent ouvre **Administration Epolia → Justificatifs étudiants**. Le serveur Admin vérifie ses droits puis demande la pièce au Back. La décision reste dans le Back. L’étudiant retrouve son statut par le Front habituel. Aucun justificatif n’est copié dans la base Admin.
+
+### Vérifier le raccordement des dossiers
+
+Le raccordement est fermé par défaut. Sans clé, l’écran indique que le traitement est indisponible. Aucun compte réel n’est nécessaire aux tests. En local, le serveur Admin signe chaque opération avec une clé de test éphémère. Le Back en vérifie la signature avec la clé publique correspondante.
+
+1. Préparer un dossier fictif en attente, daté, dont l’antivirus a autorisé le fichier. Essayer avec un compte **Projet** seul, puis avec **Dossiers étudiants** ou **Accès complet**. Seuls ces deux derniers droits permettent de consulter et décider.
+2. Vérifier le nom et l’heure de dépôt, télécharger le justificatif et vérifier ses dates. Corriger les dates avant d’approuver si nécessaire. Pour un refus, indiquer un motif que l’étudiant peut comprendre.
+3. Ouvrir le même dossier avec deux comptes. Seule la première décision est conservée. Si la réponse est interrompue, utiliser **Vérifier le dossier**. Cette action relit le statut sans renvoyer la décision. Si le dossier a quitté la file, vérifier le résultat côté étudiant.
+4. Retirer l’habilitation et vérifier le refus sur l’appel suivant. Comparer deux comptes fictifs ayant le même e-mail. Le compte public ne doit pouvoir ni décider ni connaître l’identité de l’agent. Conserver un compte interne actif disposant de l’accès complet.
+
+**Après accord pour la DEV uniquement**, suivre la [procédure du Back](https://github.com/SabSab93/epolia-back/blob/main/STUDENT_VERIFICATION_DEPLOYMENT.md) avant de renseigner `ADMIN_RECORDS_PRIVATE_KEY` (clé privée RSA au format PEM, au moins 2 048 bits) sur le serveur Admin. Garder la clé hors du navigateur, de Git et des journaux. En cas de panne, retirer cette clé pour fermer le traitement. Une suspension ne doit réactiver aucun ancien accès.
 
 ## Démarrage local
 
@@ -97,7 +108,7 @@ Utiliser des données fictives. Préparer une instance locale neuve comme indiqu
 
 Chaque personne peut cumuler Projet, Marketing, Dossiers étudiants, Prestations et Signalements. Un compte nouvellement créé n’a aucune rubrique. Le droit Accès complet inclut les cinq rubriques et donne seul le droit de consulter et de modifier les accès de l’équipe. Il faut conserver au moins un compte actif avec accès complet. Avant de retirer cet accès à une personne, l’attribuer à une autre et vérifier sa connexion.
 
-Le serveur relit les droits à chaque opération protégée, même pour une session déjà ouverte. Les contrôles se testent sans collecte Instagram. Les opérations sur les dossiers et les demandes de prestations restent indisponibles en attendant le raccordement autorisé au Back. Aucune donnée métier ne transite dans ces tests.
+Le serveur relit les droits à chaque opération protégée, même pour une session déjà ouverte. Les essais utilisent exclusivement des données fictives. Sur l’accueil, les accès rapides suivent les habilitations. **Ouvrir le tableau GitHub** mène au suivi réel pour les personnes autorisées. Les exemples de sprint restent repliés sous **Données de démonstration**.
 
 ## Inviter une personne en DEV
 

@@ -7,7 +7,10 @@
         >
           <BaseIcon :icon="icon" :size="20" />
         </span>
-        <BaseIcon :icon="IconArrow" :size="20" class="text-epolia-primary" />
+        <span v-if="upcoming" class="text-epolia-body-small text-epolia-text-secondary"
+          >À venir</span
+        >
+        <BaseIcon v-else :icon="IconArrow" :size="20" class="text-epolia-primary" />
       </span>
       <span class="text-epolia-body font-semibold group-hover:underline">{{ label }}</span>
     </BaseCard>
@@ -21,7 +24,7 @@ import IconArrow from '~icons/material-symbols/arrow-forward'
 import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 
-defineProps<{ to: string; icon: Component; label: string }>()
+defineProps<{ to: string; icon: Component; label: string; upcoming?: boolean }>()
 </script>
 
 <style scoped>

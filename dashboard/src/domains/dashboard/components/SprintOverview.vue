@@ -13,7 +13,7 @@
       <p
         class="flex items-center gap-epolia-xs text-epolia-body-small font-semibold text-epolia-primary-active"
       >
-        <BaseIcon :icon="IconFlag" :size="20" />Sprint en cours
+        <BaseIcon :icon="IconFlag" :size="20" />Exemple de sprint
       </p>
       <BaseTitle id="sprint-title">{{ sprint.name }} · {{ sprint.objective }}</BaseTitle>
       <p class="flex flex-wrap items-center gap-epolia-xs text-epolia-body-small">

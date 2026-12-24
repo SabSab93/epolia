@@ -5,15 +5,33 @@
       class="grid gap-epolia-md"
       aria-labelledby="verification-queue-heading"
     >
-      <BaseTitle id="verification-queue-heading" level="h1" tabindex="-1">
-        Dossiers à traiter
-      </BaseTitle>
+      <header class="flex flex-wrap items-center justify-between gap-epolia-sm">
+        <BaseTitle id="verification-queue-heading" level="h1" tabindex="-1">
+          Dossiers à traiter
+        </BaseTitle>
+        <button
+          v-if="!queueError && !pendingSetup"
+          type="button"
+          class="admin-action inline-flex items-center gap-epolia-xs"
+          :disabled="loadingQueue"
+          @click="loadQueue()"
+        >
+          <BaseIcon :icon="IconRefresh" :size="20" />
+          Actualiser
+        </button>
+      </header>
 
       <div role="status" class="grid gap-epolia-xs">
         <p v-if="notice" class="rounded-epolia bg-epolia-secondary-hover p-epolia-sm">
           {{ notice }}
         </p>
-        <p v-if="loadingQueue" class="text-epolia-text-secondary">Chargement des dossiers…</p>
+        <p
+          v-if="pendingSetup"
+          class="rounded-epolia border border-epolia-border bg-epolia-surface p-epolia-md"
+        >
+          Le traitement des justificatifs n’est pas encore disponible.
+        </p>
+        <p v-else-if="loadingQueue" class="text-epolia-text-secondary">Chargement des dossiers…</p>
         <p v-else-if="!queueError && !items.length && !cursor" class="text-epolia-text-secondary">
           Aucun dossier à traiter.
         </p>
@@ -38,7 +56,7 @@
         <h2
           class="border-b border-epolia-border bg-epolia-canvas px-epolia-md py-epolia-sm text-epolia-body-small font-semibold text-epolia-text-secondary"
         >
-          Étudiant
+          Justificatifs en attente · Du plus ancien au plus récent
         </h2>
         <ul class="divide-y divide-epolia-border">
           <li v-for="item in items" :key="item.id">
@@ -48,7 +66,15 @@
               class="flex min-h-epolia-2xl w-full items-center justify-between gap-epolia-md px-epolia-md py-epolia-sm text-left font-semibold hover:bg-epolia-secondary-hover focus-visible:outline-offset-[-4px]"
               @click="openDetail(item)"
             >
-              <span class="min-w-0 wrap-anywhere">{{ studentName(item) }}</span>
+              <span class="grid min-w-0 gap-epolia-2xs wrap-anywhere">
+                <span>{{ studentName(item) }}</span>
+                <time
+                  :datetime="item.createdAt"
+                  class="text-epolia-body-small font-normal text-epolia-text-secondary"
+                >
+                  Déposé le {{ formatSubmission(item.createdAt) }}
+                </time>
+              </span>
               <BaseIcon :icon="IconNext" :size="20" class="shrink-0 text-epolia-primary" />
             </button>
           </li>
@@ -87,6 +113,14 @@
         Chargement du dossier…
       </p>
       <p v-if="detailError" role="alert" class="admin-error">{{ detailError }}</p>
+      <button
+        v-if="retryDetail"
+        type="button"
+        class="admin-action w-fit"
+        @click="openDetail(selected)"
+      >
+        Vérifier le dossier
+      </button>
       <p v-if="actionError" role="alert" class="admin-error">{{ actionError }}</p>
       <div role="status">
         <p v-if="notice" class="rounded-epolia bg-epolia-secondary-hover p-epolia-sm">
@@ -99,11 +133,17 @@
         class="grid gap-epolia-lg rounded-epolia border border-epolia-border bg-epolia-surface p-epolia-md sm:p-epolia-lg"
       >
         <div class="grid gap-epolia-sm">
+          <time
+            :datetime="detail.createdAt"
+            class="text-epolia-body-small text-epolia-text-secondary"
+          >
+            Déposé le {{ formatSubmission(detail.createdAt) }}
+          </time>
           <p
             class="inline-flex w-fit items-center gap-epolia-xs rounded-epolia bg-epolia-secondary-hover px-epolia-sm py-epolia-2xs text-epolia-body-small font-semibold text-epolia-primary-active"
           >
             <BaseIcon :icon="IconShield" :size="20" />
-            Analyse favorable
+            Antivirus · Aucune menace détectée
           </p>
           <button
             type="button"
@@ -143,6 +183,9 @@
         </section>
 
         <form v-if="!rejecting" class="grid gap-epolia-md" @submit.prevent="approve">
+          <p v-if="fieldError" id="verification-field-error" class="admin-error" role="alert">
+            {{ fieldError }}
+          </p>
           <div class="grid items-start gap-epolia-sm sm:grid-cols-2">
             <div class="grid gap-epolia-xs">
               <label for="verification-valid-from" class="font-semibold"
@@ -154,6 +197,7 @@
                 type="date"
                 class="admin-field max-w-64"
                 :max="validUntil || undefined"
+                :aria-describedby="fieldError ? 'verification-field-error' : undefined"
                 :disabled="!!action"
                 required
               />
@@ -168,8 +212,14 @@
                 type="date"
                 class="admin-field max-w-64"
                 :min="validFrom || undefined"
-                :aria-invalid="datesInverted || undefined"
-                :aria-describedby="datesInverted ? 'verification-valid-until-error' : undefined"
+                :aria-invalid="datesInverted || !!fieldError || undefined"
+                :aria-describedby="
+                  datesInverted
+                    ? 'verification-valid-until-error'
+                    : fieldError
+                      ? 'verification-field-error'
+                      : undefined
+                "
                 :disabled="!!action"
                 required
               />
@@ -219,14 +269,23 @@
               rows="3"
               :maxlength="rejectionReasonLimit"
               :disabled="!!action"
-              aria-describedby="verification-reason-help"
+              :aria-invalid="!!fieldError || undefined"
+              :aria-describedby="
+                fieldError
+                  ? 'verification-reason-help verification-field-error'
+                  : 'verification-reason-help'
+              "
               required
             />
+            <p v-if="fieldError" id="verification-field-error" class="admin-error" role="alert">
+              {{ fieldError }}
+            </p>
             <p
               id="verification-reason-help"
               class="text-epolia-body-small text-epolia-text-secondary"
             >
-              Ce motif sera visible par l’étudiant.
+              Ce motif sera visible par l’étudiant. {{ reason.length }} /
+              {{ rejectionReasonLimit }} caractères
             </p>
           </div>
           <div class="flex flex-wrap gap-epolia-xs">
@@ -257,9 +316,11 @@ import IconBack from '~icons/material-symbols/arrow-back'
 import IconNext from '~icons/material-symbols/chevron-right'
 import IconDownload from '~icons/material-symbols/download'
 import IconShield from '~icons/material-symbols/verified-user-outline'
+import IconRefresh from '~icons/material-symbols/refresh'
 import type { AdminSessionTypes } from '@/domains/auth/adminSession'
 import {
   formatVerificationDate,
+  formatSubmission,
   rejectionReasonLimit,
   studentName,
   useStudentVerifications,
@@ -281,9 +342,12 @@ const {
   datesInverted,
   canReject,
   accessDenied,
+  pendingSetup,
+  retryDetail,
   queueError,
   detailError,
   actionError,
+  fieldError,
   notice,
   validFrom,
   validUntil,

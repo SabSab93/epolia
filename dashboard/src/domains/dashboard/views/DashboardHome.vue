@@ -2,25 +2,14 @@
   <div class="flex flex-col gap-epolia-xl">
     <header class="flex flex-wrap items-center justify-between gap-epolia-sm">
       <BaseTitle level="h1">Tableau de bord</BaseTitle>
-      <span
+      <a
         v-if="allows('PROJECT')"
-        class="inline-flex items-center gap-epolia-xs rounded-full border border-epolia-border bg-epolia-surface px-epolia-sm py-epolia-2xs text-epolia-body-small font-semibold"
+        class="admin-action inline-flex items-center gap-epolia-xs"
+        href="https://github.com/users/SabSab93/projects/7/views/2"
       >
-        <span aria-hidden="true" class="size-2 rounded-full bg-epolia-accent"></span>Données de
-        démonstration
-      </span>
+        Ouvrir le tableau GitHub <BaseIcon :icon="IconOutward" :size="20" />
+      </a>
     </header>
-    <SprintOverview v-if="allows('PROJECT')" :sprint="sprint" />
-    <section
-      v-if="allows('PROJECT')"
-      aria-labelledby="deliverables-heading"
-      class="grid gap-epolia-md"
-    >
-      <BaseTitle id="deliverables-heading">Livrables du sprint</BaseTitle>
-      <div class="grid gap-epolia-md md:grid-cols-2">
-        <DeliverableCard v-for="item in visibleDeliverables" :key="item.domain" :item="item" />
-      </div>
-    </section>
     <p v-if="!hasAccess" role="status">
       Aucune rubrique attribuée. Contactez un administrateur de l’équipe pour obtenir un accès.
     </p>
@@ -30,38 +19,61 @@
       class="grid gap-epolia-md border-t border-epolia-border pt-epolia-lg"
     >
       <BaseTitle id="access-heading">Accès rapides</BaseTitle>
-      <div class="grid gap-epolia-lg sm:grid-cols-2 xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-epolia-lg lg:grid-cols-2">
         <DashboardSection
-          v-if="canVisit(session, project.path)"
-          :title="project.title"
-          class="sm:col-span-2"
+          v-if="canVisit(session, administration.path)"
+          :title="administration.title"
+          class="lg:col-span-2"
         >
+          <AdministrationLinks :session="session" />
+          <QuickAccessCard
+            v-if="allows('FULL')"
+            label="Accès de l’équipe"
+            :to="administration.path + '#equipe'"
+            :icon="IconTeam"
+          />
+        </DashboardSection>
+        <DashboardSection v-if="canVisit(session, project.path)" :title="project.title">
           <QuickAccessCard
             :label="sections.sprints.title"
             :to="sections.sprints.path"
             :icon="IconSprint"
+            upcoming
           />
           <QuickAccessCard
             :label="sections.deliveries.title"
             :to="sections.deliveries.path"
             :icon="IconDelivery"
+            upcoming
           />
         </DashboardSection>
         <DashboardSection v-if="canVisit(session, marketing.path)" :title="marketing.title">
           <QuickAccessCard
+            label="Visites depuis Instagram"
+            :to="marketing.path"
+            :icon="IconVisits"
+          />
+          <QuickAccessCard
             :label="sections.campaigns.title"
             :to="sections.campaigns.path"
             :icon="IconCalendar"
+            upcoming
           />
-        </DashboardSection>
-        <DashboardSection
-          v-if="canVisit(session, administration.path)"
-          :title="administration.title"
-        >
-          <AdministrationLinks :session="session" />
         </DashboardSection>
       </div>
     </section>
+    <details v-if="allows('PROJECT')" class="border-t border-epolia-border pt-epolia-md">
+      <summary class="min-h-epolia-2xl cursor-pointer font-semibold text-epolia-text-secondary">
+        Données de démonstration · Exemple de sprint et de livrables
+      </summary>
+      <section aria-labelledby="deliverables-heading" class="grid gap-epolia-md">
+        <SprintOverview :sprint="sprint" />
+        <BaseTitle id="deliverables-heading">Livrables du sprint</BaseTitle>
+        <div class="grid gap-epolia-md md:grid-cols-2">
+          <DeliverableCard v-for="item in visibleDeliverables" :key="item.domain" :item="item" />
+        </div>
+      </section>
+    </details>
   </div>
 </template>
 
@@ -69,6 +81,9 @@
 import IconSprint from '~icons/material-symbols/calendar-view-week-outline'
 import IconDelivery from '~icons/material-symbols/deployed-code-outline'
 import IconCalendar from '~icons/material-symbols/edit-calendar-outline'
+import IconOutward from '~icons/material-symbols/arrow-outward'
+import IconTeam from '~icons/material-symbols/group-outline'
+import IconVisits from '~icons/material-symbols/monitoring'
 import { computed } from 'vue'
 import type { AdminSessionTypes } from '@/domains/auth/adminSession'
 import {
@@ -87,6 +102,7 @@ import DeliverableCard from '@/domains/dashboard/components/DeliverableCard.vue'
 import DashboardSection from '@/domains/dashboard/components/DashboardSection.vue'
 import QuickAccessCard from '@/shared/components/QuickAccessCard.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
+import BaseIcon from '@/shared/components/BaseIcon.vue'
 
 const { session } = defineProps<{ session: AdminSessionTypes }>()
 const { allows } = session

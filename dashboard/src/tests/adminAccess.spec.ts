@@ -39,6 +39,8 @@ it('requires both steps and keeps only marketing links until logout', async () =
   await submitCode(app)
   expect(links()).toEqual(['Accueil', 'Marketing'])
   expect(app.text()).not.toContain('Sprint 03')
+  expect(app.get('main a[href="/marketing"]').text()).toBe('Visites depuis Instagram')
+  expect(app.text()).not.toContain('Ouvrir le tableau GitHub')
   expect(app.find('main a[href^="/administration"]').exists()).toBe(false)
   await router.push('/administration')
   await flushPromises()
@@ -75,7 +77,7 @@ it('combines selected links and removes them on a visibility change and reload',
   expect(links()).toEqual(['Accueil', 'Marketing', 'Administration Epolia'])
   expect(app.findAll('main a').map((item) => item.text())).toEqual([
     'Justificatifs étudiants',
-    'Signalements',
+    'À venirSignalements',
   ])
   expect(app.text()).not.toContain('Accès de l’équipe')
   await router.push('/administration/signalements')

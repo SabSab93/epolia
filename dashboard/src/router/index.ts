@@ -92,6 +92,13 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
     routes,
     scrollBehavior(to, from, savedPosition) {
       const main = document.getElementById('contenu')
+      if (to.path === administration.path && to.hash === '#equipe' && session.allows('FULL')) {
+        const team = document.getElementById('equipe')
+        if (team) {
+          team.focus({ preventScroll: true })
+          return { el: team }
+        }
+      }
       if (main && from.matched.length && to.path !== from.path) {
         // Sur Précédent depuis une rubrique, le clavier retrouve le raccourci de l’accueil.
         const previousCard =
