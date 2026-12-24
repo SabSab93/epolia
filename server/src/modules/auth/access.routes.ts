@@ -3,8 +3,12 @@ import { Permission, type PrismaClient } from '@prisma/client';
 import { bearerToken, currentSession } from './session.ts';
 import { validPermissions } from './permissions.ts';
 import { teamInvitations } from './invitations.routes.ts';
+import {
+  recordsRouter,
+  type RecordsConnection,
+} from '../records/records.routes.ts';
 
-export function accessRouter(db: PrismaClient) {
+export function accessRouter(db: PrismaClient, records?: RecordsConnection) {
   const router = Router();
   function requirePermission(permission: Permission): RequestHandler {
     return async (req, res, next) => {
@@ -18,6 +22,7 @@ export function accessRouter(db: PrismaClient) {
         !account.permissions.includes(permission)
       )
         return res.sendStatus(403);
+      res.locals.account = account;
       next();
     };
   }
@@ -30,11 +35,10 @@ export function accessRouter(db: PrismaClient) {
     );
   }
 
-  // Business operations stay closed until their explicit Back contracts are ready.
   router.use(
     '/student-verifications',
     requirePermission('STUDENT_RECORDS'),
-    (_req, res) => res.status(503).json({ code: 'BUSINESS_API_PENDING' }),
+    recordsRouter(records),
   );
   router.use(
     '/student-specialty-suggestions',

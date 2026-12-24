@@ -4,7 +4,15 @@
     <div class="grid gap-epolia-md sm:grid-cols-2">
       <AdministrationLinks :session="session" />
     </div>
-    <TeamAccess v-if="session.allows('FULL')" :session="session" />
+    <section
+      v-if="session.allows('FULL')"
+      id="equipe"
+      tabindex="-1"
+      aria-label="Accès de l’équipe"
+      class="min-w-0 scroll-mt-epolia-lg"
+    >
+      <TeamAccess :session="session" />
+    </section>
   </div>
 </template>
 

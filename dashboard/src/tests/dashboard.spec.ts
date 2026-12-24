@@ -30,6 +30,8 @@ describe('Accueil de démonstration', () => {
     const { page } = await openPage()
     expect(page.get('h1').text()).toBe('Tableau de bord')
     expect(page.text()).toContain('Données de démonstration')
+    expect(page.get('details').element.open).toBe(false)
+    expect(page.text()).not.toContain('Sprint en cours')
     expect(page.get('#sprint-title').text()).toContain('Sprint 03')
     expect(
       page.findAll('dl').map((list) => [list.get('dt').text(), list.get('dd').text()]),
@@ -40,10 +42,19 @@ describe('Accueil de démonstration', () => {
     expect(
       page.findAll('main a[href^="https:"]').map((link) => [link.text(), link.attributes('href')]),
     ).toEqual([
+      ['Ouvrir le tableau GitHub', 'https://github.com/users/SabSab93/projects/7/views/2'],
       ['GitHub · Epolia #3', 'https://github.com/SabSab93/epolia/issues/3'],
       ['GitHub · Epolia #8', 'https://github.com/SabSab93/epolia/issues/8'],
-      ['YouTrack · EPO-377', 'https://epolia.youtrack.cloud/issue/EPO-377'],
     ])
+  })
+
+  it('opens the team shortcut on the correct section for full access', async () => {
+    const { page } = await openPage()
+    const team = page.get('main a[href="/administration#equipe"]')
+    expect(team.text()).toBe('Accès de l’équipe')
+    await team.trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(page.get('#equipe').element)
   })
 
   it('rend les champs manquants lisibles et omet le lien quand la source manque', () => {
@@ -66,7 +77,8 @@ describe('Accueil de démonstration', () => {
   ])('ouvre la rubrique %s et conserve son espace actif', async (label, path, space) => {
     const { page, router } = await openPage()
     const link = page.get(`main a[href="${path}"]`)
-    expect(link.text()).toBe(label)
+    expect(link.text()).toContain(label)
+    expect(link.text()).toContain('À venir')
     await link.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe(path)

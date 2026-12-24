@@ -1,5 +1,5 @@
 export interface ITicketReference {
-  tool: 'GitHub' | 'YouTrack'
+  tool: 'GitHub'
   ticket: string
   url: string
 }

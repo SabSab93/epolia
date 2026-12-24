@@ -29,6 +29,16 @@ export function formatVerificationDate(date: string) {
   return dateFormat.format(new Date(date))
 }
 
+const submissionFormat = new Intl.DateTimeFormat('fr-FR', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/Paris',
+})
+
+export function formatSubmission(date: string) {
+  return submissionFormat.format(new Date(date))
+}
+
 export function studentName({ firstName, lastName }: IStudentVerificationDto) {
   return [firstName, lastName].filter(Boolean).join(' ').trim() || 'Identité indisponible'
 }
@@ -50,15 +60,21 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   const loadingDetail = ref(false)
   const action = ref<DocumentActionTypes>()
   const accessDenied = ref(false)
+  const pendingSetup = ref(false)
+  const retryDetail = ref(false)
   const queueError = ref('')
   const detailError = ref('')
   const actionError = ref('')
+  const fieldError = ref('')
   const notice = ref('')
   const validFrom = ref('')
   const validUntil = ref('')
   const rejecting = ref(false)
   const reason = ref('')
   const unavailableIds = new Set<string>()
+  watch([validFrom, validUntil, reason], () => {
+    fieldError.value = ''
+  })
 
   const canReview = computed(
     () => !!detail.value && isReviewable(detail.value) && !detailError.value,
@@ -82,7 +98,9 @@ export function useStudentVerifications(session: AdminSessionTypes) {
     selected.value = undefined
     detail.value = undefined
     detailError.value = ''
+    retryDetail.value = false
     actionError.value = ''
+    fieldError.value = ''
     validFrom.value = ''
     validUntil.value = ''
     rejecting.value = false
@@ -110,6 +128,16 @@ export function useStudentVerifications(session: AdminSessionTypes) {
 
   function handleAccessError(error: unknown) {
     if (!(error instanceof ApiError)) return false
+    if (error.code === 'BUSINESS_API_PENDING') {
+      pendingSetup.value = true
+      clearSelection()
+      items.value = []
+      cursor.value = null
+      notice.value = ''
+      queueError.value = ''
+      focus('verification-queue-heading')
+      return true
+    }
     if (error.status === 401) {
       session.signOut(expiredSessionMessage)
       return true
@@ -138,7 +166,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
 
   async function loadQueue(after?: string) {
     const token = session.token()
-    if (!token || loadingQueue.value) return
+    if (!token || loadingQueue.value || pendingSetup.value || accessDenied.value) return
     loadingQueue.value = true
     queueError.value = ''
     try {
@@ -156,10 +184,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
       cursor.value = page.nextCursor
     } catch (error) {
       if (signal.aborted || handleAccessError(error)) return
-      queueError.value =
-        error instanceof ApiError && error.code === 'BUSINESS_API_PENDING'
-          ? 'Dossiers indisponibles. Le raccordement au serveur métier est en attente.'
-          : 'La liste n’a pas pu être chargée.'
+      queueError.value = 'La liste n’a pas pu être chargée.'
     } finally {
       if (!signal.aborted) loadingQueue.value = false
     }
@@ -185,7 +210,11 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   async function openDetail(item: IStudentVerificationDto) {
     const token = session.token()
     if (!token || loadingDetail.value || action.value) return
-    clearSelection()
+    const keepDraft =
+      retryDetail.value && selected.value?.id === item.id && (rejecting.value || !!validFrom.value)
+    if (!keepDraft) clearSelection()
+    retryDetail.value = false
+    detailError.value = ''
     notice.value = ''
     selected.value = item
     loadingDetail.value = true
@@ -198,14 +227,19 @@ export function useStudentVerifications(session: AdminSessionTypes) {
         return
       }
       detail.value = result
-      validFrom.value = result.validFrom ?? ''
-      validUntil.value = result.validUntil ?? ''
+      if (!keepDraft) {
+        validFrom.value = result.validFrom ?? ''
+        validUntil.value = result.validUntil ?? ''
+      } else {
+        notice.value = 'Ce dossier est toujours à traiter. Votre saisie a été conservée.'
+      }
     } catch (error) {
       if (signal.aborted || handleAccessError(error)) return
       if (error instanceof ApiError && error.status === 404) {
         showUnavailable(item.id, 'Ce dossier n’est plus disponible.')
       } else {
-        detailError.value = 'Le dossier n’a pas pu être chargé. Ouvrez-le à nouveau pour réessayer.'
+        retryDetail.value = true
+        detailError.value = 'Le dossier n’a pas pu être chargé.'
       }
     } finally {
       if (!signal.aborted) loadingDetail.value = false
@@ -260,6 +294,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   function startRejection() {
     if (!canReview.value || action.value) return
     actionError.value = ''
+    fieldError.value = ''
     rejecting.value = true
     focus('verification-reason')
   }
@@ -269,6 +304,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
     rejecting.value = false
     reason.value = ''
     actionError.value = ''
+    fieldError.value = ''
     focus('verification-refuse')
   }
 
@@ -293,6 +329,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
     const item = detail.value
     if (!token || !item || action.value) return
     action.value = 'review'
+    fieldError.value = ''
     actionError.value = ''
     notice.value = ''
     try {
@@ -307,8 +344,16 @@ export function useStudentVerifications(session: AdminSessionTypes) {
       if (signal.aborted || handleAccessError(error)) return
       if (error instanceof ApiError) {
         if (error.code === 'STUDENT_VERIFICATION_NOT_EXTENDED') {
-          actionError.value = 'La date de fin doit dépasser celle du précédent justificatif.'
+          fieldError.value = 'La date de fin doit dépasser celle du précédent justificatif.'
           focus('verification-valid-until')
+          return
+        }
+        if (error.status === 400) {
+          const refusal = decision.status === 'REJECTED'
+          fieldError.value = refusal
+            ? 'Vérifiez le motif du refus avant de confirmer.'
+            : 'Vérifiez les dates de validité avant d’approuver.'
+          focus(refusal ? 'verification-reason' : 'verification-valid-from')
           return
         }
         if ([404, 409].includes(error.status)) {
@@ -319,8 +364,12 @@ export function useStudentVerifications(session: AdminSessionTypes) {
           return
         }
       }
-      actionError.value =
-        'L’enregistrement n’a pas pu être confirmé. Réessayez ou ouvrez à nouveau le dossier.'
+      // The write may have succeeded. Require a fresh read before another decision.
+      detail.value = undefined
+      retryDetail.value = true
+      detailError.value =
+        'La réponse a été interrompue. Vérifiez le dossier pour savoir s’il reste à traiter.'
+      focus('verification-detail-heading')
     } finally {
       if (!signal.aborted) action.value = undefined
     }
@@ -339,9 +388,12 @@ export function useStudentVerifications(session: AdminSessionTypes) {
     datesInverted,
     canReject,
     accessDenied,
+    pendingSetup,
+    retryDetail,
     queueError,
     detailError,
     actionError,
+    fieldError,
     notice,
     validFrom,
     validUntil,

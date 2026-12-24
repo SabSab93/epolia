@@ -10,18 +10,21 @@
     :label="sections.suggestions.title"
     :to="sections.suggestions.path"
     :icon="IconRequests"
+    upcoming
   />
   <QuickAccessCard
     v-if="canVisit(session, sections.services.path)"
     :label="sections.services.title"
     :to="sections.services.path"
     :icon="IconCatalog"
+    upcoming
   />
   <QuickAccessCard
     v-if="canVisit(session, sections.reports.path)"
     :label="sections.reports.title"
     :to="sections.reports.path"
     :icon="IconReport"
+    upcoming
   />
 </template>
 

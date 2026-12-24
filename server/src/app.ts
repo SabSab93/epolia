@@ -4,6 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import { accessRouter } from './modules/auth/access.routes.ts';
 import { invitationActivation } from './modules/auth/invitations.routes.ts';
 import { authRouter } from './modules/auth/auth.routes.ts';
+import type { RecordsConnection } from './modules/records/records.routes.ts';
 
 const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
   const status =
@@ -11,7 +12,11 @@ const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
   res.sendStatus(status);
 };
 
-export function createApp(db?: PrismaClient, key?: Buffer) {
+export function createApp(
+  db?: PrismaClient,
+  key?: Buffer,
+  records?: RecordsConnection,
+) {
   const app = express();
   app.use(helmet());
   app.use((_req, res, next) => {
@@ -28,7 +33,7 @@ export function createApp(db?: PrismaClient, key?: Buffer) {
       throw new Error('Admin second factor key required');
     app.use(express.json({ limit: '8kb' }));
     app.use('/api/admin/invitations', invitationActivation(db, key));
-    app.use('/api/admin', authRouter(db, key), accessRouter(db));
+    app.use('/api/admin', authRouter(db, key), accessRouter(db, records));
   }
   app.use((_req, res) => {
     res.status(404).json({ code: 'NOT_FOUND' });

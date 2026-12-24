@@ -29,10 +29,6 @@ export const deliverables: IDemoDeliverable[] = [
     title: 'Calendrier éditorial de lancement',
     status: 'À valider',
     dueDate: null,
-    source: {
-      tool: 'YouTrack',
-      ticket: 'EPO-377',
-      url: 'https://epolia.youtrack.cloud/issue/EPO-377',
-    },
+    source: null,
   },
 ]

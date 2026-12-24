@@ -1,7 +1,9 @@
 <template>
   <section class="flex min-w-0 flex-col gap-epolia-sm">
     <BaseTitle level="h3">{{ title }}</BaseTitle>
-    <div class="grid flex-1 auto-cols-fr gap-epolia-sm sm:grid-flow-col"><slot /></div>
+    <div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-epolia-sm">
+      <slot />
+    </div>
   </section>
 </template>
 
