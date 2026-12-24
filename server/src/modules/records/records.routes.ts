@@ -16,12 +16,14 @@ export interface RecordsConnection {
   target: string;
   businessApi: string;
   key: KeyObject;
+  vercel: boolean;
 }
 
 export function recordsConnection(
   target: string,
   businessApi: string,
   pem?: string,
+  vercel = false,
 ) {
   if (pem === undefined) return;
   const key = createPrivateKey(pem.replaceAll('\\n', '\n'));
@@ -30,7 +32,7 @@ export function recordsConnection(
     (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048
   )
     throw new Error('Invalid records signing key');
-  return { target, businessApi, key };
+  return { target, businessApi, key, vercel };
 }
 
 function decision(body: unknown) {
@@ -59,20 +61,23 @@ function decision(body: unknown) {
 }
 
 // Only build one of the four operations. No incoming URLs, headers or roles are forwarded.
-function operation(req: Request) {
+function operation(req: Request, vercel: boolean) {
+  // The /api/:path* rewrite adds a path query parameter. Never use it to build the signed URL.
+  const keys = Object.keys(req.query).filter(
+    (key) => !(vercel && key === 'path'),
+  );
   const { reviewable, after } = req.query;
   const id = req.params.id;
   if (id !== undefined && (typeof id !== 'string' || !uuid.test(id))) return;
   const path = id ? base + '/' + id.toLowerCase() : base;
   if (req.method === 'GET' && req.body === undefined) {
     if (req.route.path === '/:id/document') {
-      if (!Object.keys(req.query).length)
-        return { url: path + '/document', file: true };
+      if (!keys.length) return { url: path + '/document', file: true };
       return;
     }
     if (
       reviewable !== 'true' ||
-      Object.keys(req.query).some((k) => k !== 'reviewable' && k !== 'after')
+      keys.some((k) => k !== 'reviewable' && k !== 'after')
     )
       return;
     if (
@@ -84,7 +89,7 @@ function operation(req: Request) {
       url: path + '?reviewable=true' + (after ? '&after=' + after : ''),
     };
   }
-  if (req.method === 'PATCH' && !Object.keys(req.query).length) {
+  if (req.method === 'PATCH' && !keys.length) {
     const review = decision(req.body);
     if (review) return { url: path + '/review', body: JSON.stringify(review) };
   }
@@ -136,7 +141,7 @@ async function forward(
   req: Request,
   res: Response,
 ) {
-  const op = operation(req);
+  const op = operation(req, connection.vercel);
   if (!op) return res.status(400).json({ code: 'VALIDATION_ERROR' });
   const { id: actor, expiresAt } = res.locals.account;
   const now = Math.floor(Date.now() / 1000);
@@ -178,6 +183,10 @@ async function forward(
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
     });
     if (upstream.status !== 200) {
+      if (upstream.status === 401 || upstream.status === 403) {
+        await upstream.body?.cancel();
+        return res.status(503).json({ code: 'BUSINESS_API_ACCESS_DENIED' });
+      }
       if ([400, 404, 409].includes(upstream.status)) {
         const { code } = await upstream.json();
         if (errors.has(code)) return res.status(upstream.status).json({ code });

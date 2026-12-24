@@ -1,10 +1,7 @@
 <template>
-  <section
-    class="mt-epolia-md grid min-w-0 gap-epolia-md border-t border-epolia-border pt-epolia-md"
-    aria-label="Invitations"
-  >
+  <section class="grid min-w-0 gap-epolia-md" aria-label="Invitations">
     <div class="flex flex-wrap items-center justify-between gap-epolia-sm">
-      <BaseTitle level="h3">Invitations</BaseTitle>
+      <BaseTitle level="h2">Invitations</BaseTitle>
       <button
         v-if="!editing && !confirmation && !result"
         ref="focusTarget"
@@ -151,7 +148,7 @@
           pending.length ? 'Invitations non utilisées' : 'Aucune invitation en attente'
         }}</span>
         <button class="admin-action" type="button" :disabled="busy" @click="refresh()">
-          Actualiser les comptes et les invitations
+          Actualiser les invitations
         </button>
       </div>
       <ul class="grid gap-epolia-md">
@@ -196,7 +193,6 @@ import { describeGrants, expiration } from '@/domains/auth/invitations'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const { session } = defineProps<{ session: AdminSessionTypes }>()
-const emit = defineEmits<{ refresh: [] }>()
 const {
   local,
   pending,
@@ -223,6 +219,5 @@ function returnToList() {
 }
 function refresh() {
   void submit(true)
-  emit('refresh')
 }
 </script>

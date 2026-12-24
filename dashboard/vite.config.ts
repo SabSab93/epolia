@@ -9,6 +9,9 @@ if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(adminApi) || new URL(adminApi).
   throw new Error('Use a local Admin server for EPOLIA_ADMIN_API_URL')
 
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_ADMIN_ENV': JSON.stringify(process.env.ADMIN_ENV ?? ''),
+  },
   plugins: [vue(), tailwindcss(), Icons({ compiler: 'vue3' })],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {

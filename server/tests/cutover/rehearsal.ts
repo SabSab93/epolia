@@ -124,7 +124,7 @@ test('rehearse a separate internal identity, cutover, suspension and recovery', 
   const candidate = await startBack(signed);
   t.after(candidate.stop);
   const connect = (businessApi: string) =>
-    request(createApp(db, key, { target: 'local', businessApi, key: privateKey }));
+    request(createApp(db, key, { target: 'local', businessApi, key: privateKey, vercel: false }));
   const admin = connect(candidate.origin);
   const operator = await signUp(admin, credentials.email, 'bootstrap');
   const member = await signUp(admin, email, 'create');
@@ -139,13 +139,13 @@ test('rehearse a separate internal identity, cutover, suspension and recovery', 
   await admin.get(queue).set(student).expect(401);
   await admin.get(queue).set(legacyAuth).expect(401);
   await candidate.api.get('/api/auth/me').set(member.auth).expect(401);
-  const grant = (id: string, permissions: string[]) =>
+  const grant = (id: string, permissions: string[], expectedPermissions: string[]) =>
     admin
       .put(team + '/' + id + '/permissions')
       .set(operator.auth)
-      .send({ permissions });
-  await grant(operator.id, []).expect(409, { code: 'LAST_FULL_ACCESS' });
-  await grant(member.id, ['STUDENT_RECORDS']).expect(204);
+      .send({ permissions, expectedPermissions });
+  await grant(operator.id, [], ['FULL']).expect(409, { code: 'LAST_FULL_ACCESS' });
+  await grant(member.id, ['STUDENT_RECORDS'], []).expect(204);
   const inventory = await prisma.user.findMany({
     where: { roles: { some: { role: 'ADMIN' } } },
     select: { id: true, status: true },
@@ -201,7 +201,7 @@ test('rehearse a separate internal identity, cutover, suspension and recovery', 
     'Correct attribution before cutover. Legacy reads and decisions denied afterwards.',
   );
 
-  await grant(member.id, []).expect(204);
+  await grant(member.id, [], ['STUDENT_RECORDS']).expect(204);
   async function checkRevocation(api: typeof admin, reviewers: Set<string>) {
     assert.equal(reviewers.size, 0);
     const teamList = await api.get(team).set(operator.auth).expect(200);

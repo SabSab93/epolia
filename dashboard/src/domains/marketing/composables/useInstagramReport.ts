@@ -124,11 +124,11 @@ export function useInstagramReport(
         if (request.signal.aborted) return
         if (cause instanceof ApiError && cause.status === 401)
           session.signOut(expiredSessionMessage)
-        else if (cause instanceof ApiError && cause.status === 403)
+        else if (cause instanceof ApiError && cause.status === 403) {
           notice.value = 'Accès aux mesures refusé.'
-        else if (cause instanceof ApiError && cause.code === 'ANALYTICS_DISABLED')
-          notice.value =
-            'Google Analytics 4 n’est pas raccordé. Le lien DEV permet de tester l’ouverture de l’accueil. Les visites ne sont pas mesurées.'
+          await session.refresh()
+        } else if (cause instanceof ApiError && cause.code === 'ANALYTICS_DISABLED')
+          notice.value = 'Google Analytics 4 n’est pas raccordé. Les visites ne sont pas mesurées.'
         else {
           canRetry.value = true
           notice.value =

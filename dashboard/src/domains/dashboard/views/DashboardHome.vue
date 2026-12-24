@@ -22,20 +22,6 @@
       <div
         class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,33rem),1fr))] items-start gap-epolia-lg"
       >
-        <DashboardSection
-          v-if="canVisit(session, administration.path)"
-          :title="administration.title"
-          class="col-span-full"
-        >
-          <AdministrationLinks :session="session">
-            <QuickAccessCard
-              v-if="allows('FULL')"
-              label="Accès de l’équipe"
-              :to="administration.path + '#equipe'"
-              :icon="IconTeam"
-            />
-          </AdministrationLinks>
-        </DashboardSection>
         <DashboardSection v-if="canVisit(session, project.path)" :title="project.title">
           <QuickAccessCard
             :label="sections.sprints.title"
@@ -60,6 +46,19 @@
             :icon="IconCalendar"
           />
         </DashboardSection>
+        <DashboardSection v-if="allows('STUDENT_RECORDS')" :title="administration.title">
+          <AdministrationLinks :session="session" />
+        </DashboardSection>
+        <DashboardSection v-if="canVisit(session, team.path)" title="Équipe">
+          <QuickAccessCard :label="team.title" :to="team.path" :icon="team.icon" />
+        </DashboardSection>
+        <DashboardSection
+          v-if="allows('SERVICES') || allows('REPORTS')"
+          class="col-span-full"
+          title="À venir"
+        >
+          <AdministrationLinks :session="session" upcoming />
+        </DashboardSection>
       </div>
     </section>
   </div>
@@ -70,7 +69,6 @@ import IconSprint from '~icons/material-symbols/calendar-view-week-outline'
 import IconDelivery from '~icons/material-symbols/deployed-code-outline'
 import IconCalendar from '~icons/material-symbols/edit-calendar-outline'
 import IconOutward from '~icons/material-symbols/arrow-outward'
-import IconTeam from '~icons/material-symbols/group-outline'
 import IconVisits from '~icons/material-symbols/monitoring'
 import { computed } from 'vue'
 import type { AdminSessionTypes } from '@/domains/auth/adminSession'
@@ -82,6 +80,7 @@ import {
   project,
   sections,
   spaces,
+  team,
 } from '@/domains/navigation/spaces'
 import AdministrationLinks from '@/domains/navigation/components/AdministrationLinks.vue'
 import DashboardSection from '@/domains/dashboard/components/DashboardSection.vue'

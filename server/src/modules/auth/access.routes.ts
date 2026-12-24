@@ -90,9 +90,11 @@ export function accessRouter(
   router.put('/team/:id/permissions', async (req, res) => {
     const accountId = req.params.id;
     const permissions: unknown = req.body?.permissions;
+    const expected: unknown = req.body?.expectedPermissions;
     if (
       !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(accountId) ||
-      !validPermissions(permissions)
+      !validPermissions(permissions) ||
+      !validPermissions(expected)
     )
       return res.sendStatus(400);
     const status = await db.$transaction(async (tx) => {
@@ -106,9 +108,16 @@ export function accessRouter(
       if (!editor.permissions.includes('FULL')) return 403;
       const target = await tx.account.findUnique({
         where: { id: accountId, active: true },
-        select: { id: true },
+        select: { permissions: { select: { permission: true } } },
       });
       if (!target) return 404;
+      if (
+        target.permissions.length !== expected.length ||
+        target.permissions.some(
+          ({ permission }) => !expected.includes(permission),
+        )
+      )
+        return 'PERMISSIONS_CHANGED';
       if (
         !permissions.includes('FULL') &&
         !(await tx.grant.count({
@@ -127,6 +136,8 @@ export function accessRouter(
         });
       return 204;
     });
+    if (status === 'PERMISSIONS_CHANGED')
+      return res.status(409).json({ code: status });
     if (status === 409)
       return res.status(409).json({ code: 'LAST_FULL_ACCESS' });
     return res.sendStatus(status);

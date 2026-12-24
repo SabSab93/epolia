@@ -76,7 +76,7 @@ it('combines selected links and removes them on a visibility change and reload',
   await submitLogin(app)
   expect(links()).toEqual(['Accueil', 'Marketing', 'Administration Epolia'])
   expect(app.findAll('main a').map((item) => item.text())).toEqual([
-    'Justificatifs étudiants',
+    'Dossiers étudiants',
     'SignalementsÀ venir',
   ])
   expect(app.text()).not.toContain('Accès de l’équipe')
@@ -116,7 +116,7 @@ it('edits grants, restores unsaved choices and explains the last-admin protectio
         ? Response.json({ code: 'LAST_FULL_ACCESS' }, { status: 409 })
         : new Response(null, { status: 204 })
   })
-  await openPage('/administration')
+  await openPage('/administration/equipe')
   await submitLogin(app)
   expect(app.text()).toContain('Accès de l’équipe')
   await app.get('select').setValue('member')
@@ -127,6 +127,15 @@ it('edits grants, restores unsaved choices and explains the last-admin protectio
   expect(checks()[1]!.element.checked).toBe(true)
   expect(save.attributes('disabled')).toBeDefined()
   await checks()[2]!.setValue(true)
+  expect(app.get<HTMLSelectElement>('select').element.disabled).toBe(true)
+  await app
+    .findAll('button')
+    .find((b) => b.text() === 'Annuler les modifications')!
+    .trigger('click')
+  expect(app.get<HTMLSelectElement>('select').element.disabled).toBe(false)
+  expect(document.activeElement).toBe(app.get('select').element)
+  expect(checks()[2]!.element.checked).toBe(false)
+  await checks()[2]!.setValue(true)
   await checks()[4]!.setValue(true)
   await app.get('form').trigger('submit')
   await flushPromises()
@@ -134,6 +143,7 @@ it('edits grants, restores unsaved choices and explains the last-admin protectio
   expect(call?.[0]).toBe('/api/admin/team/member/permissions')
   expect(JSON.parse(String(call?.[1].body))).toEqual({
     permissions: ['MARKETING', 'STUDENT_RECORDS', 'REPORTS'],
+    expectedPermissions: ['MARKETING'],
   })
   expect(app.text()).toContain('Accès enregistrés')
   await app.get('select').setValue('first')
@@ -154,4 +164,43 @@ it('preserves marketing when a direct records request is denied', async () => {
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'))
   expect(links()).toEqual(['Accueil', 'Marketing'])
   expect(api.mock.calls.some(([, options]) => options.method === 'DELETE')).toBe(false)
+})
+
+it('guards the team page and old shortcut even for a student reviewer', async () => {
+  const api = mockAdmin(undefined, ['STUDENT_RECORDS'])
+  const router = await openPage()
+  await submitLogin(app)
+  for (const path of ['/administration/equipe', '/administration#equipe']) {
+    await router.push(path)
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(app.find('#equipe').exists()).toBe(false)
+  }
+  expect(api.mock.calls.some(([url]) => url.startsWith('/api/admin/team'))).toBe(false)
+})
+
+it('removes team data when full access is revoked and reports a stale edit', async () => {
+  const rights = ['FULL']
+  mockAdmin((url, options) => {
+    if (url.endsWith('/permissions') && options.method === 'PUT')
+      return Response.json({ code: 'PERMISSIONS_CHANGED' }, { status: 409 })
+    if (url.endsWith('/team'))
+      return Response.json({
+        accounts: [{ id: 'one', email: 'editor@example.test', permissions: ['PROJECT'] }],
+      })
+    return Response.json({ invitations: [] })
+  }, rights)
+  const router = await openPage('/administration/equipe')
+  await submitLogin(app)
+  await app.get('select').setValue('one')
+  await checks()[1]!.setValue(true)
+  await app.get('form').trigger('submit')
+  await flushPromises()
+  expect(app.text()).toContain('ont changé entre-temps')
+  expect(app.find('button[type=submit]').exists()).toBe(false)
+  rights.splice(0, 1, 'STUDENT_RECORDS')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/')
+  expect(app.find('#equipe').exists()).toBe(false)
 })

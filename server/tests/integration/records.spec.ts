@@ -25,6 +25,10 @@ test('delegates only authorized records actions and filters business responses',
     origin,
     privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
   );
+  assert.ok(connection);
+  const hosted = request(
+    createApp(db, randomBytes(32), { ...connection, vercel: true }),
+  );
   const api = request(createApp(db, randomBytes(32), connection));
   const account = await owner.account.create({
     data: {
@@ -148,7 +152,24 @@ test('delegates only authorized records actions and filters business responses',
     .set(auth)
     .expect(400);
   await api.delete(path).set(auth).expect(404);
+  await api
+    .get(queue + '&path=admin/student-verifications')
+    .set(auth)
+    .expect(400);
+  const rewrite = '?path=admin/student-verifications';
+  await hosted
+    .get(base + rewrite + '&reviewable=true&url=unknown')
+    .set(auth)
+    .expect(400);
   assert.equal(fetchMock.mock.callCount(), 0);
+  await hosted
+    .get(base + rewrite + '&reviewable=true')
+    .set(auth)
+    .expect(200, { items: [row], nextCursor: null });
+  await hosted
+    .get(base + '?path=untrusted&reviewable=true')
+    .set(auth)
+    .expect(200, { items: [row], nextCursor: null });
   await api
     .get(queue)
     .set(auth)
@@ -157,8 +178,8 @@ test('delegates only authorized records actions and filters business responses',
     .get(path + '?reviewable=true')
     .set(auth)
     .expect(200, row);
-  const file = await api
-    .get(path + '/document')
+  const file = await hosted
+    .get(path + '/document' + rewrite + '/' + id + '/document')
     .set(auth)
     .expect(200)
     .expect('Cache-Control', 'no-store');
@@ -173,8 +194,8 @@ test('delegates only authorized records actions and filters business responses',
     .set(auth)
     .send(approval)
     .expect(200, { id, ...approval });
-  await api
-    .patch(path + '/review')
+  await hosted
+    .patch(path + '/review' + rewrite + '/' + id + '/review')
     .set(auth)
     .send(review)
     .expect(409, { code: 'STUDENT_VERIFICATION_ALREADY_REVIEWED' });
@@ -182,7 +203,7 @@ test('delegates only authorized records actions and filters business responses',
     .get(queue + '&after=' + id)
     .set(auth)
     .expect(503, { code: 'BUSINESS_API_UNAVAILABLE' });
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 8);
   await owner.grant.deleteMany({ where: grant });
   await api
     .patch(path + '/review')
@@ -198,5 +219,5 @@ test('delegates only authorized records actions and filters business responses',
     data: { active: false },
   });
   await api.get(queue).set(auth).expect(401);
-  assert.equal(fetchMock.mock.callCount(), 7);
+  assert.equal(fetchMock.mock.callCount(), 9);
 });

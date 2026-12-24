@@ -1,6 +1,7 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAdminSession } from '@/domains/auth/adminSession'
+import { instagramLink } from '@/domains/marketing/composables/useInstagramCampaign'
 import InstagramCampaign from '@/domains/marketing/views/InstagramCampaign.vue'
 import MarketingHome from '@/domains/marketing/views/MarketingHome.vue'
 import type { IInstagramReportDto } from '@/domains/marketing/models/dtos/instagramReport.dto'
@@ -138,4 +139,28 @@ describe('Instagram campaign in DEV', () => {
     expect(page.get('dd').text()).toBe('Indisponible')
     page.unmount()
   })
+})
+
+it('builds a production link exclusively on a configured public home page', () => {
+  const link = instagramLink('prod', 'https://front.example.org')
+  expect(link).toEqual({
+    test: false,
+    url: 'https://front.example.org/?utm_source=instagram&utm_medium=social&utm_campaign=lancement_epolia',
+  })
+  for (const origin of [
+    undefined,
+    'not-a-url',
+    'http://front.example.org',
+    'https://front.example.org/other',
+    'https://u@front.example.org',
+    'https://epolia-dev.vercel.app/',
+    'https://epolia-pp.vercel.app',
+    'https://epolia-maquette.vercel.app',
+    'https://epolia.vercel.app',
+  ])
+    expect(instagramLink('prod', origin)).toBeUndefined()
+  expect(instagramLink('unknown', 'https://front.example.org')).toBeUndefined()
+  expect(instagramLink('dev', 'https://front.example.org')?.url).toContain(
+    'https://epolia-dev.vercel.app/?',
+  )
 })

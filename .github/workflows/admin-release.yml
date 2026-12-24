@@ -60,6 +60,8 @@ jobs:
         working-directory: dashboard
         env:
           COMMIT: ${{ needs.identify.outputs.commit }}
+          ADMIN_ENV: ${{ needs.identify.outputs.target }}
+          VITE_FRONT_PROD_ORIGIN: ${{ needs.identify.outputs.target == 'prod' && vars.VITE_FRONT_PROD_ORIGIN || '' }}
         run: |
           test "$(git rev-parse HEAD)" = "$COMMIT"
           npm exec -- vite build

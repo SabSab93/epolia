@@ -1,5 +1,6 @@
 import type { AdminSessionTypes, PermissionTypes } from '@/domains/auth/adminSession'
 import type { Component } from 'vue'
+import IconTeam from '~icons/material-symbols/group-outline'
 import IconHome from '~icons/material-symbols/space-dashboard-outline'
 import IconProject from '~icons/material-symbols/view-kanban-outline'
 import IconMarketing from '~icons/material-symbols/campaign-outline'
@@ -19,9 +20,14 @@ export const administration = {
   title: 'Administration Epolia',
   icon: IconAdmin,
 }
+export const team = {
+  path: administration.path + '/equipe',
+  title: 'Accès de l’équipe',
+  icon: IconTeam,
+}
 export const invitationPath = administration.path + '/invitation'
 export const adminLoginPath = administration.path + '/connexion'
-export const spaces: IAdminSpace[] = [home, project, marketing, administration]
+export const spaces: IAdminSpace[] = [home, project, marketing, administration, team]
 
 export const sections = {
   sprints: { path: project.path + '/sprints', title: 'Suivi des sprints', space: project },
@@ -33,7 +39,7 @@ export const sections = {
   },
   studentVerifications: {
     path: administration.path + '/justificatifs-etudiants',
-    title: 'Justificatifs étudiants',
+    title: 'Dossiers étudiants',
     space: administration,
   },
   services: {
@@ -55,6 +61,7 @@ export const sections = {
 }
 
 const required = new Map<string, PermissionTypes[]>([
+  [team.path, ['FULL']],
   [project.path, ['PROJECT']],
   [sections.sprints.path, ['PROJECT']],
   [sections.deliveries.path, ['PROJECT']],

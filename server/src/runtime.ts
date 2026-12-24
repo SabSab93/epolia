@@ -21,7 +21,12 @@ export function createServerApp(env: NodeJS.ProcessEnv) {
   const app = createApp(
     db,
     key,
-    recordsConnection(target, businessApi, env.ADMIN_RECORDS_PRIVATE_KEY),
+    recordsConnection(
+      target,
+      businessApi,
+      env.ADMIN_RECORDS_PRIVATE_KEY,
+      env.VERCEL === '1',
+    ),
     projectReader(env),
     instagramReport(env),
   );

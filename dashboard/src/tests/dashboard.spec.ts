@@ -27,12 +27,16 @@ async function openPage(path = '/', history = createMemoryHistory()) {
 describe('Tableau de bord', () => {
   it('places available operations first and keeps keyboard links in visual order', async () => {
     const { page } = await openPage()
-    const links = page.get('.admin-access-grid').findAll('a')
-    expect(links.slice(0, 2).map((link) => link.text())).toEqual([
-      'Justificatifs étudiants',
+    const links = page.findAll('.admin-access-grid a')
+    expect(links.slice(0, 6).map((link) => link.text())).toEqual([
+      'Suivi des sprints',
+      'Livraisons DORA',
+      'Visites depuis Instagram',
+      'Campagne Instagram',
+      'Dossiers étudiants',
       'Accès de l’équipe',
     ])
-    expect(links.slice(2).every((link) => link.text().includes('À venir'))).toBe(true)
+    expect(links.slice(6).every((link) => link.text().includes('À venir'))).toBe(true)
     expect(links.every((link) => link.attributes('tabindex') === undefined)).toBe(true)
   })
 
@@ -45,11 +49,13 @@ describe('Tableau de bord', () => {
   })
   it('opens the team shortcut on the correct section for full access', async () => {
     const { page } = await openPage()
-    const team = page.get('main a[href="/administration#equipe"]')
+    const team = page.get('main a[href="/administration/equipe"]')
     expect(team.text()).toBe('Accès de l’équipe')
     await team.trigger('click')
     await flushPromises()
     expect(document.activeElement).toBe(page.get('#equipe').element)
+    expect(page.get('main').text()).not.toContain('Justificatifs étudiants')
+    expect(page.find('main a[href*="justificatifs"]').exists()).toBe(false)
   })
 
   it.each([
@@ -71,9 +77,11 @@ describe('Tableau de bord', () => {
     expect(page.get('main').text().includes('En cours de construction')).toBe(upcoming)
     expect(page.get('nav a[aria-current="location"]').text()).toBe(space)
     expect(document.activeElement).toBe(page.get('main').element)
-    await page.get('main a[href="/"]').trigger('click')
+    await page
+      .get(upcoming ? 'main a[href="/administration"]' : 'main a[href="/"]')
+      .trigger('click')
     await flushPromises()
-    expect(page.get('h1').text()).toBe('Tableau de bord')
+    expect(page.get('h1').text()).toBe(upcoming ? 'Administration Epolia' : 'Tableau de bord')
   })
   it('retrouve la carte et la position de lecture après Précédent', async () => {
     const { page, router } = await openPage('/', createWebHistory())

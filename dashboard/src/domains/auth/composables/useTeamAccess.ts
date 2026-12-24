@@ -26,6 +26,7 @@ function isAccount(value: unknown): value is ITeamAccountDto {
 
 export function useTeamAccess(session: AdminSessionTypes) {
   const request = new AbortController()
+  const invitations = ref(false)
   const accounts = ref<ITeamAccountDto[]>([])
   const selected = ref('')
   const current = computed(() => accounts.value.find((item) => item.id === selected.value))
@@ -60,11 +61,7 @@ export function useTeamAccess(session: AdminSessionTypes) {
   async function update(save: boolean) {
     const token = session.token()
     if (!token || busy.value) return
-    if (!save && changed.value) {
-      notice.value =
-        'Vos modifications en cours sont conservées. Enregistrez-les avant d’actualiser les comptes.'
-      return
-    }
+    if (!save && changed.value) return
     const account = current.value
     const signal = request.signal
     busy.value = true
@@ -75,7 +72,7 @@ export function useTeamAccess(session: AdminSessionTypes) {
         await requestApi(`/api/admin/team/${encodeURIComponent(account.id)}/permissions`, signal, {
           token,
           method: 'PUT',
-          body: { permissions },
+          body: { permissions, expectedPermissions: account.permissions },
         })
         if (signal.aborted) return
         account.permissions = permissions
@@ -99,6 +96,11 @@ export function useTeamAccess(session: AdminSessionTypes) {
         accounts.value = []
         error.value = 'Vous ne pouvez plus gérer les accès de l’équipe.'
         await session.refresh()
+      } else if (failure instanceof ApiError && failure.code === 'PERMISSIONS_CHANGED') {
+        accounts.value = []
+        select('')
+        error.value =
+          'Les droits ont changé entre-temps. Rechargez les comptes avant de les modifier.'
       } else if (failure instanceof ApiError && failure.code === 'LAST_FULL_ACCESS')
         error.value = 'Attribuez d’abord l’accès complet à un autre membre de l’équipe.'
       else
@@ -112,6 +114,7 @@ export function useTeamAccess(session: AdminSessionTypes) {
   onMounted(() => update(false))
   onBeforeUnmount(() => request.abort())
   return {
+    invitations,
     accounts,
     selected,
     current,
