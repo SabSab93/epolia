@@ -18,8 +18,20 @@
       <div v-if="board && active" class="flex-[3_1_16rem]">
         <strong>Du {{ formatDay(active.sprint.startDate) }} au {{ formatDay(active.end) }}</strong>
         <p class="text-epolia-text-secondary">
-          {{ board.source === 'github' ? 'GitHub' : 'Relevé GitHub manuel' }} ·
-          <time :datetime="board.asOf">{{ formatStamp(board.asOf) }}</time> (Paris)
+          {{
+            board.stale
+              ? 'Relevé de secours'
+              : board.source === 'github'
+                ? 'GitHub'
+                : 'Relevé GitHub manuel'
+          }}
+          · <time :datetime="board.asOf">{{ formatStamp(board.asOf) }}</time> (Paris)
+        </p>
+        <p
+          v-if="board.source === 'github' || board.stale"
+          class="text-sm text-epolia-text-secondary"
+        >
+          Vérification automatique toutes les 5 minutes lorsque cet onglet est visible.
         </p>
       </div>
       <button class="admin-action" :disabled="loading" @click="refresh">
@@ -27,8 +39,9 @@
       </button>
     </div>
     <p v-if="error || board?.stale" role="alert" class="admin-error">
-      {{ error || 'GitHub est inaccessible. Un ancien relevé est affiché.' }}
+      {{ error || 'Lecture GitHub impossible. Le dernier relevé disponible reste affiché.' }}
     </p>
+    <p v-if="board && sprintNotice" role="status">{{ sprintNotice }}</p>
     <template v-if="active && board">
       <DeliveryMetrics v-if="deliveries" :as-of="board.asOf" :sprint="active.sprint" />
       <template v-else>
@@ -186,7 +199,7 @@
           </ul>
         </BaseCard>
       </template>
-      <p v-if="board.source === 'snapshot'" class="text-epolia-text-secondary">
+      <p v-if="board.source === 'snapshot' && !board.stale" class="text-epolia-text-secondary">
         Actualiser recharge le dernier relevé publié. La synchronisation automatique avec GitHub est
         en attente.
       </p>
@@ -224,6 +237,7 @@ const {
   active,
   loading,
   error,
+  sprintNotice,
   refresh,
 } = useProjectBoard(props.session)
 </script>

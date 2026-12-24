@@ -128,3 +128,90 @@ test('projects only allowed fields and rejects malformed historical data', async
   assert.equal(await read({ commitment: 'front' }, {}), null);
   assert.equal(await read({}, { acceptedAt: 'bad' }), null);
 });
+
+test('refreshes project data after a temporary outage without fabricating a new date', async () => {
+  const snapshotDate = '2026-03-21T11:00:00Z';
+  const fallback = gzipSync(
+    JSON.stringify({ asOf: snapshotDate, sprints: [sprint], issues: [] }),
+  ).toString('base64');
+  let reads = 0;
+  const read = projectReader(
+    { ...env, ADMIN_PROJECT_SNAPSHOT: fallback },
+    async () => {
+      reads++;
+      if (reads === 1) return page([node]);
+      if (reads === 2) return new Response(null, { status: 403 });
+      return page([
+        {
+          ...node,
+          status: { name: 'Done' },
+          content: { ...node.content, closedAt: '2026-10-12T10:00:00Z' },
+        },
+      ]);
+    },
+  );
+  const first = await read();
+  assert.equal(first?.source, 'github');
+  assert.equal(first.issues[0].closedAt, null);
+  const failed = await read();
+  assert.equal(failed?.stale, true);
+  assert.equal(failed.asOf, first.asOf);
+  assert.deepEqual(failed.issues, first.issues);
+  const latest = await read();
+  assert.equal(latest?.source, 'github');
+  assert.equal(latest.stale, false);
+  assert.equal(latest.issues[0].status, 'Done');
+  assert.equal(latest.issues[0].sprint, sprint.title);
+  assert.equal(latest.issues[0].closedAt, '2026-10-12T10:00:00Z');
+  assert.equal(latest.issues[0].acceptedAt, undefined);
+  assert.equal(latest.issues[0].points, undefined);
+});
+
+test('both environments use the same project and return the same issues with separate credentials', async () => {
+  const calls: unknown[] = [];
+  async function read(key: string) {
+    return projectReader(
+      { ADMIN_GITHUB_PROJECT_TOKEN: key },
+      async (_, init) => {
+        assert.equal(
+          new Headers(init?.headers).get('Authorization'),
+          'Bearer ' + key,
+        );
+        const body = JSON.parse(String(init?.body));
+        assert.match(
+          body.query,
+          /user\(login:"SabSab93"\).*projectV2\(number:7\)/s,
+        );
+        assert.doesNotMatch(body.query, /mutation/i);
+        calls.push(body);
+        return page([node]);
+      },
+    )();
+  }
+  const preview = await read('preview-fixture');
+  const production = await read('production-fixture');
+  assert.equal(preview?.source, 'github');
+  assert.equal(production?.source, 'github');
+  assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(preview.sprints, production.sprints);
+  assert.deepEqual(preview.issues, production.issues);
+});
+
+test('overlapping reads share pagination but a later refresh performs a new read', async () => {
+  let calls = 0;
+  const read = projectReader(env, async () => {
+    calls++;
+    return page([node]);
+  });
+  const [a, b] = await Promise.all([read(), read()]);
+  assert.equal(calls, 1);
+  assert.equal(a?.source, 'github');
+  assert.deepEqual(a, b);
+  await read();
+  assert.equal(calls, 2);
+  const other = projectReader(
+    env,
+    async () => new Response(null, { status: 401 }),
+  );
+  assert.equal(await other(), null);
+});

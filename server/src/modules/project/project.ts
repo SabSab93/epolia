@@ -264,16 +264,20 @@ export function projectReader(env: NodeJS.ProcessEnv, send = fetch) {
     ADMIN_GITHUB_PROJECT_TOKEN: token,
     ADMIN_PROJECT_SNAPSHOT: snapshot,
   } = env;
+  // One project per reader. A cold instance can still use the dated private export.
+  let lastReading: Board | undefined;
+  let pending: Promise<Board> | undefined;
   return async () => {
     if (token) {
       try {
-        return {
-          ...(await githubBoard(token, send)),
-          source: 'github',
-          stale: false,
-        };
+        pending ??= githubBoard(token.trim(), send).finally(() => {
+          pending = undefined;
+        });
+        lastReading = await pending;
+        return { ...lastReading, source: 'github', stale: false };
       } catch {
-        // Never present a partial response as a complete sprint.
+        if (lastReading)
+          return { ...lastReading, source: 'snapshot', stale: true };
       }
     }
     if (!snapshot) return null;
