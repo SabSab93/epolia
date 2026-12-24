@@ -35,7 +35,7 @@ Ne marquer que le dépôt modifié. Les déploiements automatiques existants sur
 | [Front · Deployment](https://github.com/SabSab93/epolia-front/actions/workflows/web-release.yml) | `dev-228-rc0` | `dev-228-rc1` | `pp-v0.1.0-rc0` en PP | `v0.1.0` |
 | [Admin · Deployment](https://github.com/SabSab93/epolia/actions/workflows/admin-release.yml) | `dev-v0.1.0-rc0` | `dev-v0.1.0-rc1` | — | `v0.1.0` |
 
-**Attention avant de pousser.** Un tag PP Front peut réellement publier sur le [site Vercel protégé](https://epolia-pp.vercel.app). Le Back peut réellement publier une image dans GHCR. Les bascules Back, Admin et Front DEV par tag restent simulées. Aucun tag ne distribue l’application mobile.
+**Attention avant de pousser.** Un tag PP Front peut réellement publier sur le [site Vercel protégé](https://epolia-pp.vercel.app). Le Back peut réellement publier une image dans GHCR. Un tag DEV Admin peut mettre à jour le site protégé et son serveur. Les bascules Back et Front DEV par tag restent simulées. Aucun tag ne distribue l’application mobile.
 
 1. Partir d’une branche déjà poussée et d’un commit testé. Pour le Front DEV et PP d’une même correction, garder le même commit. Utiliser uniquement des minuscules. Pour corriger un candidat PP, incrémenter `rc0` en `rc1`. Après une stable `v0.1.0`, préparer une nouvelle version, par exemple `v0.1.1`.
 2. Pour une stable protégée, viser le sommet de `release/vX.Y.Z` dans le dépôt concerné. Back et Admin acceptent aussi le sommet de `main`. Les mêmes règles de sommet s’appliquent au candidat Back `vX.Y.Z-rcN`. Seul le Front dispose d’une PP, facultative.
@@ -66,7 +66,7 @@ Dans **Actions**, ouvrir l’exécution du tag. **Verify tag** contrôle la réf
 Pour la PP Front, Vercel reçoit les fichiers compilés. Retrouver leur identifiant sous **Build Docker → Save the compiled PP site**. GitHub conserve cet artefact un jour.
 
 - La **DEV** passe automatiquement à **Execute Apply** si le plan réussit. La **PP du Front** suit la même règle. Vérifier la cible avant de pousser.
-- **PROD simulée** attend une confirmation. Si tout correspond, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. En cas de doute, refuser. Aucun hébergeur PROD n’est activé.
+- **PROD simulée** attend une confirmation. Si tout correspond, ouvrir **Review deployments** → **prod** pour une livraison Admin ou **prod-simulation** pour les autres dépôts → **Approve and deploy**. En cas de doute, refuser. Aucune PROD n’est publiée.
 - **Évolution commune** — livrer d’abord une API compatible avec les interfaces en service et les mobiles installés. Vérifier cette API, puis livrer séparément les interfaces qui en ont besoin. Si une interface échoue, contrôler ce qui est resté en service avant de choisir un repli.
 
 ## Identifier la version servie
@@ -77,18 +77,37 @@ Dans le ticket GitHub, noter date, dépôt, cible, lien Actions, tag, commit, id
 | --- | --- |
 | Front | Recharger le site, passer la protection Vercel en PP. Lire la version sous la déconnexion ou dans `meta[name="application-version"]`. Rapprocher le déploiement Vercel du commit et du journal `[web]` pour distinguer deux essais de même version. Ouvrir la liste puis une fiche. |
 | Back | Relever chez l’hébergeur le commit actif et, si disponible, l’empreinte de l’image. Comparer au résumé Actions. `GET /api/health` vérifie la disponibilité uniquement. Tester `/api/student-profiles` depuis le Front DEV et PP, l’origine CORS de chaque site et `/api/auth/me` avec un compte fictif. |
-| Admin | Dans **Execute Plan**, relever le commit commun et les deux images. Dans **Execute Apply**, vérifier les lignes `Admin dashboard`, `Admin server` et `Delivered`. Le tag simule la livraison. Pour la DEV réellement servie, vérifier l’alias dans Vercel et suivre le [guide du serveur](docs/serveur-admin.md#dev-hébergée). |
+| Admin | Dans **Execute Plan**, relever le commit commun et les deux images. Dans **Execute Apply**, vérifier les lignes `Admin dashboard`, `Admin server` et `Delivered`. Pour la DEV publiée, vérifier l’alias dans Vercel et suivre le [guide du serveur](docs/serveur-admin.md#dev-hébergée). |
 
 ### Livrer une version Admin
 
-L’Admin dispose d’une [DEV protégée sur Vercel](https://epolia-admin-dev-sabristis-projects.vercel.app/administration/connexion) et d’une PROD simulée. La DEV sert le tableau de bord et son serveur sous une seule adresse, avec une base Supabase dédiée. Les tags et les rollbacks GitHub Actions restent des simulations. Ils ne déplacent pas l’adresse DEV.
+Le site et son serveur partagent une version et une seule adresse par environnement. Il n’y a pas de PP Admin. Le push d’une branche ou la fusion d’une PR ne publie pas l’Admin. Après les contrôles, revenir sur `main` et vérifier le commit attendu avec `git pull --ff-only origin main` puis `git log -1 --oneline`.
 
-Pour publier une nouvelle DEV après accord, partir du commit testé dans une copie propre du dépôt. Depuis la racine, vérifier que le projet lié est `epolia-admin-dev`, puis exécuter `vercel deploy --environment preview`. Ouvrir la prévisualisation protégée et contrôler la page de connexion et `/api/health`. Après validation, utiliser `vercel alias set URL_DE_LA_PREVISUALISATION epolia-admin-dev-sabristis-projects.vercel.app`. Vérifier dans une fenêtre privée que Vercel demande une connexion. Pour revenir à une version compatible, contrôler d’abord les migrations, puis réaffecter le même alias à la prévisualisation validée précédente après accord. Conserver la base telle quelle.
+#### DEV automatique
 
-**Simulations avec les tags**
+Depuis la racine du dépôt Admin et uniquement pour une publication convenue, choisir le prochain numéro de candidat libre. Exemple pour la version 0.1.0 du tableau de bord.
 
-- **DEV** — pour `dev-v0.1.0-rc0`, les deux images utilisent la version de `dashboard/package.json` et le même commit. Le contrôle qualité vérifie les migrations de `server/prisma/migrations` dans une base jetable. Aucune migration ne touche une base partagée. Les images restent sur le runner.
-- **PROD simulée** — vérifier les deux images et les migrations avant de confirmer manuellement. La version `v0.1.0` sert d’exemple. Une version dont les besoins API sont inconnus reste bloquée.
+```bash
+git switch main
+git pull --ff-only origin main
+git log -1 --oneline
+git ls-remote --tags origin 'refs/tags/dev-v0.1.0-*'
+git tag dev-v0.1.0-rc0
+git push origin refs/tags/dev-v0.1.0-rc0
+```
+
+1. **Verify tag** contrôle un nouveau tag protégé sur la révision de `main`. **Tests / quality** vérifie notamment les migrations sur une base jetable. **Build Docker** compile les deux images de contrôle sur le runner.
+2. **Execute Plan** affiche la cible, la version, les deux images, les migrations et le commit commun.
+3. **Execute Apply** reprend automatiquement les contrôles et prépare l’archive de ce commit. Un accès Vercel temporaire, propre au projet `epolia-admin-dev`, autorise la création d’une Preview et l’affectation de l’adresse. Vercel compile l’archive, vérifie le démarrage du serveur et reçoit uniquement les paramètres de version en plus des réglages DEV déjà présents. Les images Docker de contrôle restent dans GitHub Actions.
+4. La bascule exige la bonne révision, le bon projet, une Preview prête et protégée, une adresse inchangée pendant la compilation et un schéma compatible. Dans [Admin DEV](https://epolia-admin-dev-sabristis-projects.vercel.app/), contrôler le tag en bas du menu, la connexion et les fonctions attendues. Une fenêtre privée doit demander une authentification Vercel.
+
+Si le schéma ou les migrations ont changé, la publication s’arrête. Examiner le changement et préparer une procédure validée avant toute intervention sur la base. Si une vérification échoue, contrôler la cible effective de l’adresse dans Vercel et comparer son commit au résumé. Ne pas rejouer une ancienne publication. **Rollback** reste une simulation. Pour un vrai retour DEV, après accord et contrôle de compatibilité des migrations, réaffecter uniquement l’adresse à la Preview précédente vérifiée avec `vercel alias set URL_PRECEDENTE epolia-admin-dev-sabristis-projects.vercel.app`. Tester la connexion et la version servie. Conserver les données.
+
+#### PROD fermée
+
+Un tag stable comme `v0.1.0` déclenche les mêmes étapes jusqu’à **Execute Plan**. **Execute Apply** attend la validation de Sabrina sur **prod** à chaque exécution. Le projet Vercel `epolia-admin` reste vide, sans base. La confirmation exécute uniquement la simulation. Avant l’ouverture, prévoir une base indépendante, la configuration du serveur et des clés propres à la PROD, la validation des sauvegardes et du retour arrière puis une décision explicite de mise en service. Ne jamais copier les accès DEV.
+
+GitHub utilise les environnements **dev** et **prod**, chacun avec `VERCEL_PROJECT_ID` et `VERCEL_ORG_ID`. Les règles d’accès temporaire Vercel ciblent uniquement le workflow Deployment du dépôt Admin, les événements de push de tags et l’environnement correspondant. Aucun jeton Vercel permanent dans GitHub. Les essais de rollback conservent **prod-simulation**.
 
 Le fichier [simulated-api.json](scripts/simulated-api.json) reprend les données fictives de compatibilité du [Back](https://github.com/SabSab93/epolia-back/blob/main/tests/ci/fixtures/api-deployments.json). Vérifier ensemble les deux listes de besoins à chaque nouvelle version. Ce contrôle ne mesure pas l’état de Render. Avant une ouverture réelle, il restera à lire les versions effectivement servies et à conserver les images hors du runner.
 
@@ -174,6 +193,6 @@ Versions observées **en simulation** le 23 décembre 2026. Chaque scénario par
 ## Avant toute activation réelle
 
 - Valider le budget, l’hébergement, les accès et les approbateurs. Relier l’inventaire aux versions effectivement servies, conserver des artefacts récupérables et vérifier les sauvegardes et la restauration isolée. Tester sur une release autorisée le commentaire, son retrait et la confirmation. La compatibilité actuelle repose sur des données fictives.
-- Raccorder l’hébergement du [serveur Admin](https://github.com/SabSab93/epolia/issues/32), puis [tester la continuité des accès internes](https://github.com/SabSab93/epolia/issues/31) sans transférer automatiquement de droits. Valider les configurations et les parcours PROD avant ouverture.
+- Répéter la première publication par tag du [serveur Admin](https://github.com/SabSab93/epolia/issues/32), puis [tester la continuité des accès internes](https://github.com/SabSab93/epolia/issues/31) sans transférer automatiquement de droits. Valider les configurations et les parcours PROD avant ouverture.
 - Laisser GA4 et la collecte UTM désactivés. Avant toute collecte, valider les objectifs, les paramètres autorisés (`utm_source`, `utm_medium`, `utm_campaign`), l’absence de données personnelles dans les liens, l’information et les choix de consentement, les accès et la conservation. Séparer les essais des mesures réelles.
 - Garder les preuves techniques dans GitHub et la [documentation CI/CD](https://github.com/SabSab93/epolia-doc/issues/4). Préparer séparément les notes publiques des stores avec les changements visibles par les utilisateurs, sans identifiants internes, secrets ni journaux.

@@ -107,7 +107,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           before=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
-            | jq -c '[.[] | select(.state == "approved" and any(.environments[]; .name == "prod-simulation")) | .user.login]')
+            | jq -c '[.[] | select(.state == "approved" and any(.environments[]; .name == "prod")) | .user.login]')
           echo "approvals=$before" >> "$GITHUB_OUTPUT"
       - id: plan
         env:
@@ -121,14 +121,15 @@ jobs:
     needs: [identify, image, plan]
     runs-on: ubuntu-latest
     environment:
-      name: ${{ needs.identify.outputs.target }}-simulation
+      name: ${{ needs.identify.outputs.target }}
       deployment: false
     permissions:
       contents: read
       actions: read
+      id-token: write
     steps:
       - *checkout
-      - name: Require a new approval from a current contributor
+      - name: Require fresh production approval from the Admin owner
         if: needs.identify.outputs.target == 'prod'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -137,22 +138,52 @@ jobs:
           # Approval history spans all attempts of the same run, in unspecified order.
           reviewer=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
             | jq -er --argjson prior "$PRIOR" '
-              [.[] | select(.state == "approved" and any(.environments[]; .name == "prod-simulation")) | .user.login]
+              [.[] | select(.state == "approved" and any(.environments[]; .name == "prod")) | .user.login]
               | select(length == ($prior | length) + 1)
               | group_by(.)
               | map(.[0] as $user | select(length > ($prior | map(select(. == $user)) | length)) | $user)
               | select(length == 1) | .[0]')
-          access=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$reviewer/permission" --jq .permission)
-          [[ "$access" == admin || "$access" == write ]] || exit 1
+          [[ "$reviewer" == "SabSab93" ]] || exit 1
           echo 'PROD_APPROVED=true' >> "$GITHUB_ENV"
       - id: apply
-        name: Recheck the plan and simulate Apply
+        name: Verify the plan again (production stays simulated)
         env:
           SERVER_IMAGE: ${{ needs.image.outputs.server }}
           BUILD_IMAGE: ${{ needs.image.outputs.image }}
           TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
           APPROVED_PLAN: ${{ needs.plan.outputs.plan }}
         run: node scripts/admin-release.mjs apply
+
+      - name: Prepare the verified Admin revision and Vercel CLI
+        if: &publish-dev needs.identify.outputs.target == 'dev'
+        env:
+          TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module -e '
+            import { checkLatestDev } from "./scripts/admin-history.mjs"
+            checkLatestDev(Number(process.env.GITHUB_RUN_NUMBER))
+          '
+          mkdir "$RUNNER_TEMP/admin-site"
+          git archive "$TESTED_COMMIT" -- api dashboard server vercel.json .vercelignore | tar -xf - -C "$RUNNER_TEMP/admin-site"
+          test -z "$(find "$RUNNER_TEMP/admin-site" -name '.env*' ! -name '.envtemplate' -print -quit)"
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-fund --no-audit vercel@69.7.0
+
+      - name: Authenticate for this Admin DEV deployment
+        if: *publish-dev
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: ${{ vars.VERCEL_ORG_ID }}
+          audience: https://github.com/SabSab93
+
+      - name: Publish the protected Admin DEV preview and verify its alias
+        if: *publish-dev
+        env:
+          TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
+          TARGET: ${{ needs.identify.outputs.target }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: node scripts/publish-admin.mjs
 
       - name: Admin dashboard / ${{ needs.image.outputs.image }}
         run: echo "Record the dashboard image."

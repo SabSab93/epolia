@@ -42,6 +42,14 @@ assert(
   ),
   "Push the branch first",
 );
+if (target === "dev") {
+  assert(env.GITHUB_REF_PROTECTED === "true", "Expected a protected DEV tag");
+  assert.equal(
+    git("rev-parse", "refs/remotes/origin/main"),
+    commit,
+    "Tag the tested main revision",
+  );
+}
 if (target === "prod") {
   assert(
     env.GITHUB_REF_PROTECTED === "true",
@@ -131,12 +139,15 @@ if (step === "identify") {
   appendFileSync(
     env.GITHUB_STEP_SUMMARY,
     [
-      `**Admin / ${step} (simulation)** — ${target}, ${tag}, ${commit}`,
+      `**Admin / ${step}** — ${target}, ${tag}, ${commit}`,
+      target === "dev"
+        ? "- Real DEV publication on the protected epolia-admin-dev preview. No shared migrations."
+        : "- PROD simulation only. No publication or database changes.",
       `- Dashboard: ${plan.image}`,
       `- Server: ${server}`,
       `- Simulated API: ${api.version} / ${api.commit}`,
       `- Verified admin migration tree: ${migrations}`,
-      "- No publication, deployment or shared database write.",
+      "- The business API compatibility check uses fixtures, not a live health check.",
       "",
     ].join("\n"),
   );
