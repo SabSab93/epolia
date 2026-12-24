@@ -2,10 +2,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory } from 'vue-router'
+import { observation, sprintReport } from '@/domains/project/report'
 import App from '@/App.vue'
 import { createAdminRouter } from '@/router'
 import { mockAdmin, submitLogin } from '@/tests/adminFixture'
 import {
+  mergeStats,
   summarize,
   dora,
   type IDeploymentDto,
@@ -319,4 +321,118 @@ it('stops polling and aborts the request when leaving the project', async () => 
   document.dispatchEvent(new Event('visibilitychange'))
   await vi.advanceTimersByTimeAsync(300000)
   expect(calls).toBe(1)
+})
+
+it('separates the closing date, late recovery and PO review from current status', () => {
+  const per = (closedAt: string | null, id: string) => ({
+    ...ticket,
+    id,
+    sprint: old.title,
+    closedAt,
+    status: 'Review',
+  })
+  const summary = summarize(
+    {
+      ...data,
+      issues: [
+        per('2026-11-29T22:59:59Z', 'early'),
+        per('2026-11-29T23:00:00Z', 'start'),
+        per('2026-12-13T22:59:00Z', 'end'),
+        per('2026-12-13T23:00:00Z', 'late'),
+        per(null, 'open'),
+        { ...per(null, 'cancelled'), excluded: true },
+      ],
+    },
+    old,
+  )
+  expect(summary.done).toHaveLength(0)
+  expect(summary.groups.during.map((t) => t.id)).toEqual(['start', 'end'])
+  expect(summary.groups.open).toHaveLength(1)
+  expect(summary.groups.after).toHaveLength(1)
+  expect(summary.groups.early).toHaveLength(1)
+  const report = sprintReport(summary, asOf)
+  expect(report).toContain('J+1')
+  expect(report).toContain('Relevé partiel')
+  expect(observation({ ...summary, end: '2026-12-30' })).toBeUndefined()
+  expect(sprintReport(summarize(data, sprint), asOf)).toContain('Point provisoire')
+  expect(sprintReport(summarize(data, sprint), asOf)).not.toContain('rattrapés après')
+})
+
+it('counts merges by Paris day without reporting them as deployments', () => {
+  const event = { createdAt: '2026-12-20T20:00:00Z', mergedAt: '2026-12-20T23:00:00Z' }
+  const board = {
+    ...data,
+    merges: {
+      Admin: [
+        event,
+        { ...event, mergedAt: '2026-12-21T01:00:00Z' },
+        { ...event, mergedAt: '2027-01-01T22:00:00Z' },
+      ],
+      Back: [],
+    },
+  }
+  expect(mergeStats(board, sprint, 'Admin')).toEqual({ count: 2, hours: 4 })
+  expect(mergeStats(board, sprint, 'Back')).toEqual({ count: 0, hours: null })
+  expect(mergeStats(board, sprint, 'Front')).toEqual({ count: null, hours: null })
+  const production = {
+    Admin: [
+      {
+        id: 'one',
+        service: 'Admin' as const,
+        simulated: true,
+        environment: 'prod',
+        deployedAt: asOf,
+      },
+    ],
+  }
+  expect(dora({ ...sprint, production }, 'Admin', asOf)).toMatchObject({
+    count: null,
+    frequency: null,
+  })
+  expect(
+    dora(
+      { ...sprint, production: { Front: [] }, recordedAt: '2026-12-22T13:00:00Z' },
+      'Front',
+      asOf,
+    ),
+  ).toMatchObject({ days: 2, count: 0, frequency: 0 })
+})
+it('keeps the sprint when switching pages and clears only the date filter', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const issue = { ...ticket, sprint: old.title, closedAt: '2026-12-15T10:00:00Z' }
+  mockAdmin(
+    () => Response.json({ ...data, issues: [ticket, issue], merges: { Front: [] } }),
+    ['PROJECT'],
+  )
+  const router = createAdminRouter(createMemoryHistory())
+  await router.push('/gestion-de-projet/sprints')
+  await router.isReady()
+  page = mount(App, { attachTo: document.body, global: { plugins: [router] } })
+  await submitLogin(page)
+  const main = page.get('main')
+  await main.get('select').setValue(old.title)
+  await flushPromises()
+  expect(router.currentRoute.value.query.sprint).toBe(old.title)
+  await main.get('input').setValue('Ticket')
+  await main.findAll('select')[1]!.setValue('Done')
+  const action = async (label: string) => {
+    await main
+      .findAll('button')
+      .find((b) => b.text().includes(label))!
+      .trigger('click')
+    await flushPromises()
+  }
+  await action('Rattrapés après')
+  expect(document.activeElement).toBe(main.get('#sprint-tickets').element)
+  expect(main.get('#sprint-tickets').text()).toContain('Rattrapés après')
+  expect(main.get('li a').text()).toContain('J+2')
+  await action('Afficher toutes les dates')
+  expect(main.get<HTMLInputElement>('input').element.value).toBe('Ticket')
+  expect(main.findAll<HTMLSelectElement>('select')[1].element.value).toBe('Done')
+  expect(main.get('textarea').element.value).toContain('Sprint 5')
+  await main.get('a[href*="/livraisons"]').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query.sprint).toBe(old.title)
+  expect(main.text()).toContain('Activité GitHub')
+  expect(main.text()).toContain('Aucun journal de production')
 })

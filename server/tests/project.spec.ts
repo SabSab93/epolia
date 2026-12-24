@@ -137,7 +137,9 @@ test('refreshes project data after a temporary outage without fabricating a new 
   let reads = 0;
   const read = projectReader(
     { ...env, ADMIN_PROJECT_SNAPSHOT: fallback },
-    async () => {
+    async (_, init) => {
+      if (JSON.parse(String(init?.body)).variables.name)
+        return Response.json({ errors: [{}] });
       reads++;
       if (reads === 1) return page([node]);
       if (reads === 2) return new Response(null, { status: 403 });
@@ -178,6 +180,7 @@ test('both environments use the same project and return the same issues with sep
           'Bearer ' + key,
         );
         const body = JSON.parse(String(init?.body));
+        if (body.variables.name) return Response.json({ errors: [{}] });
         assert.match(
           body.query,
           /user\(login:"SabSab93"\).*projectV2\(number:7\)/s,
@@ -199,7 +202,9 @@ test('both environments use the same project and return the same issues with sep
 
 test('overlapping reads share pagination but a later refresh performs a new read', async () => {
   let calls = 0;
-  const read = projectReader(env, async () => {
+  const read = projectReader(env, async (_, init) => {
+    if (JSON.parse(String(init?.body)).variables.name)
+      return Response.json({ errors: [{}] });
     calls++;
     return page([node]);
   });
@@ -214,4 +219,80 @@ test('overlapping reads share pagination but a later refresh performs a new read
     async () => new Response(null, { status: 401 }),
   );
   assert.equal(await other(), null);
+});
+
+test('counts distinct merged PRs, skips incomplete repositories and keeps dated evidence separate', async () => {
+  const asOf = '2026-10-19T10:00:00Z';
+  const snapshot = gzipSync(
+    JSON.stringify({
+      asOf,
+      sprints: [
+        { ...sprint, production: { Front: [] }, commitment: ['front'] },
+      ],
+      issues: [
+        {
+          ...issue,
+          sprint: sprint.title,
+          status: 'Done',
+          parent: false,
+          acceptedAt: '2026-10-12T10:00:00Z',
+          points: 3,
+        },
+      ],
+    }),
+  ).toString('base64');
+  const names = new Set<string>();
+  const read = projectReader(
+    { ...env, ADMIN_PROJECT_SNAPSHOT: snapshot },
+    async (_, init) => {
+      const {
+        query,
+        variables: { name, after },
+      } = JSON.parse(String(init?.body));
+      if (!name)
+        return page([
+          { ...node, content: { ...node.content, stateReason: 'NOT_PLANNED' } },
+        ]);
+      assert.match(query, /states:\[MERGED\]/);
+      assert.doesNotMatch(query, /author|mutation/);
+      names.add(name);
+      const entry = {
+        id: 'a',
+        createdAt: '2026-10-06T09:00:00Z',
+        mergedAt: '2026-10-06T11:00:00Z',
+        private: 'secret',
+      };
+      if (name === 'epolia-back' && after)
+        return Response.json({ errors: [{}] });
+      const more = !after && name !== 'epolia';
+      return Response.json({
+        data: {
+          repository: {
+            pullRequests: {
+              nodes:
+                name === 'epolia'
+                  ? []
+                  : after
+                    ? [entry, { ...entry, id: 'b' }]
+                    : [entry],
+              pageInfo: { hasNextPage: more, endCursor: more ? 'next' : null },
+            },
+          },
+        },
+      });
+    },
+  );
+  const board = await read();
+  assert.deepEqual(names, new Set(['epolia', 'epolia-front', 'epolia-back']));
+  assert.equal(board?.source, 'github');
+  assert.equal(board?.issues[0].excluded, true);
+  assert.equal(board?.issues[0].points, 3);
+  assert.equal(board?.issues[0].acceptedAt, '2026-10-12T10:00:00Z');
+  assert.equal(board?.merges?.Front?.length, 2);
+  assert.equal(board?.merges?.Back, undefined);
+  assert.deepEqual(board?.merges?.Admin, []);
+  assert.equal(board?.sprints[0].recordedAt, asOf);
+  assert.deepEqual(board?.sprints[0].production, { Front: [] });
+  assert.deepEqual(board?.sprints[0].commitment, ['front']);
+  assert(!JSON.stringify(board).includes('secret'));
 });

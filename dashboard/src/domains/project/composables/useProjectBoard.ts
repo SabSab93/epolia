@@ -1,7 +1,8 @@
 import { computed, ref, onMounted, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { type AdminSessionTypes, expiredSessionMessage } from '@/domains/auth/adminSession'
 import { ApiError, requestJson, isRecord } from '@/shared/api/apiClient'
-import { summarize, day, reference, type IProjectDto } from '@/domains/project/metrics'
+import { summarize, day, reference, type IProjectDto, type Timing } from '@/domains/project/metrics'
 
 const refreshIntervalMs = 5 * 60 * 1000
 const date = new Intl.DateTimeFormat('fr-FR', {
@@ -24,7 +25,11 @@ export function formatStamp(value: string) {
 
 export function useProjectBoard(session: AdminSessionTypes) {
   const board = shallowRef<IProjectDto>()
-  const choice = ref('')
+  const router = useRouter()
+  const route = useRoute()
+  const sprintQuery = route.query.sprint
+  const choice = ref(typeof sprintQuery === 'string' ? sprintQuery : '')
+  const period = ref<Timing | ''>('')
   const query = ref('')
   const status = ref('')
   const loading = ref(false)
@@ -36,6 +41,17 @@ export function useProjectBoard(session: AdminSessionTypes) {
     const data = board.value
     return data ? data.sprints.map((s) => summarize(data, s)) : []
   })
+  function persistChoice() {
+    if (choice.value !== route.query.sprint)
+      void router.replace({ path: route.path, query: { ...route.query, sprint: choice.value } })
+  }
+  watch(
+    () => route.query.sprint,
+    (value) => {
+      if (typeof value === 'string' && history.value.some((s) => s.sprint.title === value))
+        choice.value = value
+    },
+  )
   const active = computed(() => history.value.find((s) => s.sprint.title === choice.value))
   const statuses = computed(() => {
     const values = new Set(active.value?.tickets.map((t) => t.status || 'Indisponible'))
@@ -43,18 +59,20 @@ export function useProjectBoard(session: AdminSessionTypes) {
     if (status.value) values.add(status.value)
     return [...values].sort()
   })
-  const filtered = computed(
-    () =>
-      active.value?.tickets.filter(
+  const filtered = computed(() => {
+    const row = active.value
+    return (
+      (period.value ? row?.groups[period.value] : row?.tickets)?.filter(
         (t) =>
           (!status.value || status.value === (t.status || 'Indisponible')) &&
           (reference(t) + ' ' + t.title).toLowerCase().includes(query.value.toLowerCase().trim()),
-      ) ?? [],
-  )
-  const maximum = computed(() => Math.max(1, ...history.value.map((s) => s.closed.length)))
+      ) ?? []
+    )
+  })
   watch(
     choice,
     () => {
+      period.value = ''
       status.value = ''
       query.value = ''
       sprintNotice.value = ''
@@ -97,6 +115,7 @@ export function useProjectBoard(session: AdminSessionTypes) {
         choice.value =
           result.sprints.find((s) => s.startDate <= day(result.asOf))?.title ??
           result.sprints[0].title
+        if (previous && route.query.sprint) persistChoice()
         if (previous)
           sprintNotice.value = `Le relevé ne contient plus « ${previous} ». Affichage de « ${choice.value} » avec les filtres réinitialisés.`
       }
@@ -138,11 +157,12 @@ export function useProjectBoard(session: AdminSessionTypes) {
     board,
     history,
     choice,
+    persistChoice,
     status,
+    period,
     statuses,
     query,
     filtered,
-    maximum,
     active,
     loading,
     error,

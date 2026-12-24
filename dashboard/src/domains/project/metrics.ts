@@ -7,6 +7,8 @@ export interface ITicketDto {
   parent: boolean
   createdAt: string
   closedAt: string | null
+  excluded?: boolean
+  acceptanceAsOf?: string
   acceptedAt?: string | null
   points?: number
 }
@@ -15,12 +17,14 @@ export interface ISprintDto {
   startDate: string
   duration: number
   commitment?: string[]
+  recordedAt?: string
   production?: Partial<Record<ServiceTypes, IDeploymentDto[]>>
 }
 export interface IProjectDto {
   asOf: string
   stale: boolean
   source: 'github' | 'snapshot'
+  merges?: Partial<Record<ServiceTypes, { createdAt: string; mergedAt: string }[]>>
   sprints: ISprintDto[]
   issues: ITicketDto[]
 }
@@ -53,7 +57,10 @@ export function reference(issue: ITicketDto) {
 }
 export function isWork(issue: ITicketDto) {
   return (
-    !issue.parent && issue.status !== 'Sprint' && !/^\[Sprint\] |^Sprint \d+ — /.test(issue.title)
+    !issue.excluded &&
+    !issue.parent &&
+    issue.status !== 'Sprint' &&
+    !/^\[Sprint\] |^Sprint \d+ — /.test(issue.title)
   )
 }
 export function summarize(board: IProjectDto, sprint: ISprintDto) {
@@ -68,13 +75,20 @@ export function summarize(board: IProjectDto, sprint: ISprintDto) {
   const work = board.issues.filter(isWork)
   const tickets = board.issues.filter((issue) => issue.sprint === sprint.title)
   const scope = tickets.filter(isWork)
+  const groups: Record<Timing, ITicketDto[]> = { early: [], during: [], after: [], open: [] }
+  for (const item of scope) groups[timing(item, sprint, board.asOf)].push(item)
   const done = scope.filter((issue) => issue.status === 'Done')
   const closed = work.filter((issue) => issue.status === 'Done' && inPeriod(issue.closedAt))
   const accepted = work.filter((issue) => inPeriod(issue.acceptedAt))
+  const knownAcceptance = (issue: ITicketDto) =>
+    issue.acceptedAt !== undefined &&
+    (!issue.acceptanceAsOf ||
+      day(issue.acceptanceAsOf) > through ||
+      Date.parse(issue.acceptanceAsOf) >= Date.parse(board.asOf))
   const known =
     current >= sprint.startDate &&
     work.length > 0 &&
-    work.every((issue) => issue.acceptedAt !== undefined)
+    work.every((issue) => day(issue.createdAt) > through || knownAcceptance(issue))
   const initial = new Set(sprint.commitment)
   const committed = work.filter((issue) => initial.has(issue.id))
   const delivered = committed.filter((issue) => inPeriod(issue.acceptedAt))
@@ -82,7 +96,7 @@ export function summarize(board: IProjectDto, sprint: ISprintDto) {
     current >= sprint.startDate &&
     initial.size > 0 &&
     initial.size === committed.length &&
-    committed.every((issue) => issue.acceptedAt !== undefined)
+    committed.every(knownAcceptance)
   const hasPoints =
     accepted.length > 0 &&
     accepted.every((issue) => Number.isFinite(issue.points) && Number(issue.points) >= 0)
@@ -92,6 +106,7 @@ export function summarize(board: IProjectDto, sprint: ISprintDto) {
     tickets,
     scope,
     done,
+    groups,
     closed,
     beforeStart: current < sprint.startDate,
     complete: current > end,
@@ -119,6 +134,8 @@ function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 export function dora(sprint: ISprintDto, service: ServiceTypes, asOf: string) {
+  if (sprint.recordedAt && Date.parse(sprint.recordedAt) < Date.parse(asOf))
+    asOf = sprint.recordedAt
   const days = Math.max(
     0,
     Math.min(
@@ -142,6 +159,7 @@ export function dora(sprint: ISprintDto, service: ServiceTypes, asOf: string) {
         .map((event) => [event.id, event]),
     ).values(),
   ]
+  const observed = records && (records.length === 0 || prod.length > 0)
   const failures = prod.filter((event) => event.failed)
   const rate = (key: 'failed' | 'rework') =>
     prod.length && prod.every((event) => typeof event[key] === 'boolean')
@@ -151,8 +169,8 @@ export function dora(sprint: ISprintDto, service: ServiceTypes, asOf: string) {
     (Date.parse(end ?? '') - Date.parse(start ?? '')) / 3600000
   return {
     days,
-    count: records ? prod.length : null,
-    frequency: records ? (prod.length * 7) / days : null,
+    count: observed ? prod.length : null,
+    frequency: observed ? (prod.length * 7) / days : null,
     lead: prod.every((event) => event.commits?.length)
       ? median(
           prod.flatMap((event) =>
@@ -175,4 +193,36 @@ export function dora(sprint: ISprintDto, service: ServiceTypes, asOf: string) {
     failure: rate('failed'),
     rework: rate('rework'),
   }
+}
+
+export function closureDelay(issue: ITicketDto, sprint: ISprintDto, asOf: string) {
+  if (!issue.closedAt || Date.parse(issue.closedAt) > Date.parse(asOf)) return null
+  return (Date.parse(day(issue.closedAt)) - Date.parse(lastDay(sprint))) / 86400000
+}
+
+export function mergeStats(board: IProjectDto, sprint: ISprintDto, service: ServiceTypes) {
+  const records = board.merges?.[service]
+  if (!records || day(board.asOf) < sprint.startDate) return { count: null, hours: null }
+  const selected = records.filter(
+    ({ mergedAt }) =>
+      Date.parse(mergedAt) <= Date.parse(board.asOf) &&
+      day(mergedAt) >= sprint.startDate &&
+      day(mergedAt) <= lastDay(sprint),
+  )
+  return {
+    count: selected.length,
+    hours: median(
+      selected.map(
+        ({ createdAt, mergedAt }) => (Date.parse(mergedAt) - Date.parse(createdAt)) / 3600000,
+      ),
+    ),
+  }
+}
+
+export type SprintSummary = ReturnType<typeof summarize>
+export type Timing = 'early' | 'during' | 'after' | 'open'
+export function timing(issue: ITicketDto, sprint: ISprintDto, asOf: string): Timing {
+  if (!issue.closedAt || Date.parse(issue.closedAt) > Date.parse(asOf)) return 'open'
+  if (day(issue.closedAt) < sprint.startDate) return 'early'
+  return day(issue.closedAt) > lastDay(sprint) ? 'after' : 'during'
 }
