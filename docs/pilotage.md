@@ -1,5 +1,7 @@
 # Suivre l’équipe dans Epolia Admin
 
+La version se lit en bas du menu, y compris sur mobile une fois le menu ouvert. Une version par tag affiche par exemple `DEV · dev-v0.1.0-rc0` ou `PROD · v0.1.0`. Sur une DEV publiée depuis main, la version du projet est suivie des sept premiers caractères du commit quand il est fourni. Le serveur et le tableau de bord sont livrés ensemble.
+
 ## Gestion de projet
 
 Les comptes **Projet** ou **Accès complet** ouvrent **Suivi des sprints**. Choisir le sprint, filtrer par statut, chercher un titre ou un numéro, puis suivre le lien vers GitHub. La liste affiche aussi les fiches de sprint et les parents. Le graphique et le compteur de travail les excluent pour éviter les doubles comptes.

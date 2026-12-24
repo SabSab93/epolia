@@ -3,6 +3,8 @@ import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import Icons from 'unplugin-icons/vite'
 import { defineConfig } from 'vite'
+import { version } from './package.json'
+import { releaseLabel } from './src/domains/navigation/release'
 
 const adminApi = process.env.EPOLIA_ADMIN_API_URL || 'http://127.0.0.1:3001'
 if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(adminApi) || new URL(adminApi).port === '3000')
@@ -10,6 +12,14 @@ if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(adminApi) || new URL(adminApi).
 
 export default defineConfig({
   define: {
+    'import.meta.env.ADMIN_RELEASE': JSON.stringify(
+      releaseLabel(
+        version,
+        process.env.ADMIN_ENV,
+        process.env.ADMIN_BUILD_TAG,
+        process.env.ADMIN_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA,
+      ),
+    ),
     'import.meta.env.VITE_ADMIN_ENV': JSON.stringify(process.env.ADMIN_ENV ?? ''),
   },
   plugins: [vue(), tailwindcss(), Icons({ compiler: 'vue3' })],

@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createWebHistory } from 'vue-router'
 import { mockAdmin, submitLogin } from '@/tests/adminFixture'
 import App from '@/App.vue'
+import { releaseLabel } from '@/domains/navigation/release'
 import { createAdminRouter } from '@/router'
 
 let app: VueWrapper | undefined
@@ -25,6 +26,18 @@ async function openPage(path = '/', history = createMemoryHistory()) {
 }
 
 describe('Tableau de bord', () => {
+  it('displays the Admin build at the bottom of the navigation without an extra link', async () => {
+    const { page } = await openPage()
+    expect(page.get('aside > :last-child').text()).toContain(
+      'Version Admin ' + import.meta.env.ADMIN_RELEASE,
+    )
+    expect(releaseLabel('1.2.3', 'dev', 'dev-v1.2.3-rc0')).toBe('DEV · dev-v1.2.3-rc0')
+    expect(releaseLabel('1.2.3', 'prod', 'v1.2.3')).toBe('PROD · v1.2.3')
+    expect(releaseLabel('1.2.3', 'dev', '', 'b'.repeat(40))).toBe('DEV · 1.2.3 · bbbbbbb')
+    expect(() => releaseLabel('1.2.3', 'dev', 'v1.2.3')).toThrow()
+    expect(() => releaseLabel('1.2.3', 'prod', 'dev-v1.2.3-rc0')).toThrow()
+    expect(() => releaseLabel('1.2.3', 'prod', 'v1.2.4')).toThrow()
+  })
   it('places available operations first and keeps keyboard links in visual order', async () => {
     const { page } = await openPage()
     const links = page.findAll('.admin-access-grid a')
