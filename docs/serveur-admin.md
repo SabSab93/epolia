@@ -15,6 +15,8 @@ L’étudiant dépose son certificat auprès du Back. Un agent ouvre **Administr
 
 ### Vérifier le raccordement des dossiers
 
+Pour tester les deux serveurs ensemble, suivre le [guide de répétition de la bascule des comptes et du retour arrière](bascule-comptes-admin.md).
+
 Le raccordement est fermé par défaut. Sans clé, l’écran indique que le traitement est indisponible. Aucun compte réel n’est nécessaire aux tests. En local, le serveur Admin signe chaque opération avec une clé de test éphémère. Le Back en vérifie la signature avec la clé publique correspondante.
 
 1. Préparer un dossier fictif en attente, daté, dont l’antivirus a autorisé le fichier. Essayer avec un compte **Projet** seul, puis avec **Dossiers étudiants** ou **Accès complet**. Seuls ces deux derniers droits permettent de consulter et décider.
