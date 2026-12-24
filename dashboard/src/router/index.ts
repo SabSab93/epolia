@@ -8,6 +8,7 @@ import {
   administration,
   canVisit,
   adminLoginPath,
+  invitationPath,
   home,
   marketing,
   sections,
@@ -34,6 +35,11 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       component: AdministrationHome,
       props: { session },
       meta: { title: administration.title, space: administration.path },
+    },
+    {
+      path: invitationPath,
+      component: () => import('@/domains/auth/views/InvitationActivation.vue'),
+      meta: { title: 'Activer mon compte', space: administration.path },
     },
     {
       path: adminLoginPath,
@@ -103,6 +109,7 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
   router.beforeEach(async (to, from) => {
     to.meta.session = session
     const path = to.matched[0]?.path
+    if (path === invitationPath) return true
     if (path === adminLoginPath) return session.signedIn.value ? home.path : true
     if (from.path !== adminLoginPath) await session.refresh()
     if (!session.signedIn.value) return { path: adminLoginPath, query: { redirect: to.fullPath } }

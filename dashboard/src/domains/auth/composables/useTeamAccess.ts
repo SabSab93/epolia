@@ -10,6 +10,8 @@ import { ApiError, isRecord, requestApi, requestJson } from '@/shared/api/apiCli
 interface ITeamAccountDto {
   id: string
   email: string
+  firstName?: string | null
+  lastName?: string | null
   permissions: PermissionTypes[]
 }
 
@@ -58,6 +60,11 @@ export function useTeamAccess(session: AdminSessionTypes) {
   async function update(save: boolean) {
     const token = session.token()
     if (!token || busy.value) return
+    if (!save && changed.value) {
+      notice.value =
+        'Vos modifications en cours sont conservées. Enregistrez-les avant d’actualiser les comptes.'
+      return
+    }
     const account = current.value
     const signal = request.signal
     busy.value = true
@@ -81,6 +88,7 @@ export function useTeamAccess(session: AdminSessionTypes) {
         if (!isRecord(data) || !Array.isArray(data.accounts) || !data.accounts.every(isAccount))
           throw new Error('Invalid accounts')
         accounts.value = data.accounts
+        select(current.value?.id ?? '')
       }
     } catch (failure) {
       if (signal.aborted) return

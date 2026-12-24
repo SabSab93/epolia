@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import type { PrismaClient } from '@prisma/client';
 import { accessRouter } from './modules/auth/access.routes.ts';
+import { invitationActivation } from './modules/auth/invitations.routes.ts';
 import { authRouter } from './modules/auth/auth.routes.ts';
 
 const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
@@ -26,6 +27,7 @@ export function createApp(db?: PrismaClient, key?: Buffer) {
     if (!key || key.length !== 32)
       throw new Error('Admin second factor key required');
     app.use(express.json({ limit: '8kb' }));
+    app.use('/api/admin/invitations', invitationActivation(db, key));
     app.use('/api/admin', authRouter(db, key), accessRouter(db));
   }
   app.use((_req, res) => {
