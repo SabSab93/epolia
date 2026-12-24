@@ -1,7 +1,7 @@
 <template>
-  <div class="grid gap-epolia-lg">
+  <div class="grid grid-cols-1 gap-epolia-lg">
     <BaseTitle level="h1">{{ administration.title }}</BaseTitle>
-    <div class="grid gap-epolia-md sm:grid-cols-2">
+    <div class="admin-access-grid">
       <AdministrationLinks :session="session" />
     </div>
     <section

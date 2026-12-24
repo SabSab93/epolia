@@ -16,22 +16,25 @@
     <section
       v-else
       aria-labelledby="access-heading"
-      class="grid gap-epolia-md border-t border-epolia-border pt-epolia-lg"
+      class="grid grid-cols-1 gap-epolia-md border-t border-epolia-border pt-epolia-lg"
     >
       <BaseTitle id="access-heading">Accès rapides</BaseTitle>
-      <div class="grid grid-cols-1 gap-epolia-lg lg:grid-cols-2">
+      <div
+        class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,33rem),1fr))] items-start gap-epolia-lg"
+      >
         <DashboardSection
           v-if="canVisit(session, administration.path)"
           :title="administration.title"
-          class="lg:col-span-2"
+          class="col-span-full"
         >
-          <AdministrationLinks :session="session" />
-          <QuickAccessCard
-            v-if="allows('FULL')"
-            label="Accès de l’équipe"
-            :to="administration.path + '#equipe'"
-            :icon="IconTeam"
-          />
+          <AdministrationLinks :session="session">
+            <QuickAccessCard
+              v-if="allows('FULL')"
+              label="Accès de l’équipe"
+              :to="administration.path + '#equipe'"
+              :icon="IconTeam"
+            />
+          </AdministrationLinks>
         </DashboardSection>
         <DashboardSection v-if="canVisit(session, project.path)" :title="project.title">
           <QuickAccessCard

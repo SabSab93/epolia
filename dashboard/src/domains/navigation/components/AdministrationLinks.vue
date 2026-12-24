@@ -5,6 +5,7 @@
     :to="sections.studentVerifications.path"
     :icon="IconVerification"
   />
+  <slot />
   <QuickAccessCard
     v-if="canVisit(session, sections.suggestions.path)"
     :label="sections.suggestions.title"

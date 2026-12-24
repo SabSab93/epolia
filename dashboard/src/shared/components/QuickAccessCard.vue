@@ -1,18 +1,25 @@
 <template>
-  <RouterLink :to="to" class="access-card group block h-full rounded-epolia">
-    <BaseCard class="h-full">
-      <span class="flex items-center justify-between gap-epolia-xs">
+  <RouterLink :to="to" class="access-card group block min-w-0 rounded-epolia">
+    <BaseCard class="h-full min-h-26 justify-center" :class="{ 'access-upcoming': upcoming }">
+      <span class="flex items-center gap-epolia-sm">
         <span
-          class="inline-flex rounded-epolia bg-epolia-secondary-hover p-epolia-xs text-epolia-primary-active"
+          class="inline-flex shrink-0 rounded-epolia bg-epolia-secondary-hover p-epolia-xs text-epolia-primary-active"
         >
-          <BaseIcon :icon="icon" :size="20" />
+          <BaseIcon :icon="icon" :size="24" />
         </span>
-        <span v-if="upcoming" class="text-epolia-body-small text-epolia-text-secondary"
-          >À venir</span
-        >
-        <BaseIcon v-else :icon="IconArrow" :size="20" class="text-epolia-primary" />
+        <span class="min-w-0 flex-1">
+          <span class="block font-semibold leading-snug group-hover:underline">{{ label }}</span>
+          <span v-if="upcoming" class="text-epolia-body-small text-epolia-text-secondary"
+            >À venir</span
+          >
+        </span>
+        <BaseIcon
+          v-if="!upcoming"
+          :icon="IconArrow"
+          :size="20"
+          class="shrink-0 text-epolia-primary"
+        />
       </span>
-      <span class="text-epolia-body font-semibold group-hover:underline">{{ label }}</span>
     </BaseCard>
   </RouterLink>
 </template>
@@ -28,6 +35,13 @@ defineProps<{ to: string; icon: Component; label: string; upcoming?: boolean }>(
 </script>
 
 <style scoped>
+.access-card > div {
+  padding: var(--spacing-epolia-md);
+}
+.access-upcoming {
+  color: var(--color-epolia-text-secondary);
+  border-style: dashed;
+}
 .access-card:hover > div,
 .access-card:focus-visible > div {
   border-color: var(--color-epolia-primary);

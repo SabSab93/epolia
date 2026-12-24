@@ -77,7 +77,7 @@ it('combines selected links and removes them on a visibility change and reload',
   expect(links()).toEqual(['Accueil', 'Marketing', 'Administration Epolia'])
   expect(app.findAll('main a').map((item) => item.text())).toEqual([
     'Justificatifs étudiants',
-    'À venirSignalements',
+    'SignalementsÀ venir',
   ])
   expect(app.text()).not.toContain('Accès de l’équipe')
   await router.push('/administration/signalements')
