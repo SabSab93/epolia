@@ -41,13 +41,11 @@
             :label="sections.sprints.title"
             :to="sections.sprints.path"
             :icon="IconSprint"
-            upcoming
           />
           <QuickAccessCard
             :label="sections.deliveries.title"
             :to="sections.deliveries.path"
             :icon="IconDelivery"
-            upcoming
           />
         </DashboardSection>
         <DashboardSection v-if="canVisit(session, marketing.path)" :title="marketing.title">
@@ -65,18 +63,6 @@
         </DashboardSection>
       </div>
     </section>
-    <details v-if="allows('PROJECT')" class="border-t border-epolia-border pt-epolia-md">
-      <summary class="min-h-epolia-2xl cursor-pointer font-semibold text-epolia-text-secondary">
-        Données de démonstration · Exemple de sprint et de livrables
-      </summary>
-      <section aria-labelledby="deliverables-heading" class="grid gap-epolia-md">
-        <SprintOverview :sprint="sprint" />
-        <BaseTitle id="deliverables-heading">Livrables du sprint</BaseTitle>
-        <div class="grid gap-epolia-md md:grid-cols-2">
-          <DeliverableCard v-for="item in visibleDeliverables" :key="item.domain" :item="item" />
-        </div>
-      </section>
-    </details>
   </div>
 </template>
 
@@ -99,9 +85,6 @@ import {
   spaces,
 } from '@/domains/navigation/spaces'
 import AdministrationLinks from '@/domains/navigation/components/AdministrationLinks.vue'
-import { sprint, deliverables } from '@/domains/dashboard/demo'
-import SprintOverview from '@/domains/dashboard/components/SprintOverview.vue'
-import DeliverableCard from '@/domains/dashboard/components/DeliverableCard.vue'
 import DashboardSection from '@/domains/dashboard/components/DashboardSection.vue'
 import QuickAccessCard from '@/shared/components/QuickAccessCard.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
@@ -111,8 +94,5 @@ const { session } = defineProps<{ session: AdminSessionTypes }>()
 const { allows } = session
 const hasAccess = computed(() =>
   spaces.some((space) => space !== home && canVisit(session, space.path)),
-)
-const visibleDeliverables = computed(() =>
-  deliverables.filter((item) => item.domain !== 'Marketing' || allows('MARKETING')),
 )
 </script>

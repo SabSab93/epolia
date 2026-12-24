@@ -1,3 +1,4 @@
+import type { ProjectReader } from './modules/project/project.ts';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import type { PrismaClient } from '@prisma/client';
@@ -16,6 +17,7 @@ export function createApp(
   db?: PrismaClient,
   key?: Buffer,
   records?: RecordsConnection,
+  project?: ProjectReader,
 ) {
   const app = express();
   app.use(helmet());
@@ -33,7 +35,11 @@ export function createApp(
       throw new Error('Admin second factor key required');
     app.use(express.json({ limit: '8kb' }));
     app.use('/api/admin/invitations', invitationActivation(db, key));
-    app.use('/api/admin', authRouter(db, key), accessRouter(db, records));
+    app.use(
+      '/api/admin',
+      authRouter(db, key),
+      accessRouter(db, records, project),
+    );
   }
   app.use((_req, res) => {
     res.status(404).json({ code: 'NOT_FOUND' });

@@ -9,7 +9,15 @@ import { db, owner, disconnect } from './fixture.ts';
 after(disconnect);
 
 test('independent section grants, direct requests and concurrent changes to full access', async () => {
-  const api = request(createApp(db, randomBytes(32)));
+  const api = request(
+    createApp(db, randomBytes(32), undefined, async () => ({
+      asOf: '2026-10-01',
+      source: 'snapshot',
+      stale: false,
+      sprints: [],
+      issues: [],
+    })),
+  );
   const first = await owner.account.findUniqueOrThrow({
     where: { email: 'first@example.invalid' },
   });
@@ -30,6 +38,12 @@ test('independent section grants, direct requests and concurrent changes to full
       .send({ permissions });
   const access = (permission: string) =>
     api.get('/api/admin/access/' + permission).set('Authorization', user);
+  await api.get('/api/admin/project').expect(401);
+  await api
+    .get('/api/admin/project')
+    .set('Authorization', admin)
+    .expect('Cache-Control', 'no-store')
+    .expect(200);
   await api.get(team).expect(401);
   await api
     .get(team)
@@ -84,6 +98,10 @@ test('independent section grants, direct requests and concurrent changes to full
         permissions.includes(permission) ? 204 : 403,
       );
     }
+    await api
+      .get('/api/admin/project')
+      .set('Authorization', user)
+      .expect(permissions.includes('PROJECT') ? 200 : 403);
     await api.get(team).set('Authorization', user).expect(403);
     await api
       .get('/api/admin/student-verifications')

@@ -25,7 +25,7 @@ export const spaces: IAdminSpace[] = [home, project, marketing, administration]
 
 export const sections = {
   sprints: { path: project.path + '/sprints', title: 'Suivi des sprints', space: project },
-  deliveries: { path: project.path + '/livraisons', title: 'Livraisons dev', space: project },
+  deliveries: { path: project.path + '/livraisons', title: 'Livraisons DORA', space: project },
   campaigns: {
     path: marketing.path + '/livrables',
     title: 'Livrables marketing',
