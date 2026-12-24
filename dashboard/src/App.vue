@@ -14,7 +14,7 @@
       <div aria-live="polite">
         <p v-if="signedIn && message" class="mb-epolia-md">{{ message }}</p>
       </div>
-      <RouterView v-if="isLogin || allowed" />
+      <RouterView v-if="isPublicPage || allowed" />
     </main>
   </div>
 </template>
@@ -24,7 +24,7 @@ import { RouterView } from 'vue-router'
 import { useAdminAccess } from '@/domains/auth/composables/useAdminAccess'
 import AdminSidebar from '@/domains/navigation/components/AdminSidebar.vue'
 
-const { session, signedIn, message, isLogin, allowed } = useAdminAccess()
+const { session, signedIn, message, isPublicPage, allowed } = useAdminAccess()
 </script>
 
 <style scoped>

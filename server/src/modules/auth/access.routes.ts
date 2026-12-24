@@ -1,15 +1,8 @@
 import { Router, type RequestHandler } from 'express';
 import { Permission, type PrismaClient } from '@prisma/client';
 import { bearerToken, currentSession } from './session.ts';
-
-function validPermissions(value: unknown): value is Permission[] {
-  return (
-    Array.isArray(value) &&
-    value.every((p) => Object.values(Permission).includes(p)) &&
-    value.length === new Set(value).size &&
-    (!value.includes('FULL') || value.length === 1)
-  );
-}
+import { validPermissions } from './permissions.ts';
+import { teamInvitations } from './invitations.routes.ts';
 
 export function accessRouter(db: PrismaClient) {
   const router = Router();
@@ -50,6 +43,7 @@ export function accessRouter(db: PrismaClient) {
   );
 
   router.use('/team', requirePermission('FULL'));
+  router.use('/team/invitations', teamInvitations(db));
   router.get('/team', async (_req, res) => {
     const accounts = await db.account.findMany({
       where: { active: true },
@@ -57,15 +51,21 @@ export function accessRouter(db: PrismaClient) {
       select: {
         id: true,
         email: true,
+        firstName: true,
+        lastName: true,
         permissions: { select: { permission: true } },
       },
     });
     return res.json({
-      accounts: accounts.map(({ id, email, permissions }) => ({
-        id,
-        email,
-        permissions: permissions.map((p) => p.permission),
-      })),
+      accounts: accounts.map(
+        ({ id, email, firstName, lastName, permissions }) => ({
+          id,
+          email,
+          firstName,
+          lastName,
+          permissions: permissions.map((p) => p.permission),
+        }),
+      ),
     });
   });
 

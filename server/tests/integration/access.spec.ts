@@ -41,7 +41,9 @@ test('independent section grants, direct requests and concurrent changes to full
   const list = await api.get(team).set('Authorization', admin).expect(200);
   assert.deepEqual(Object.keys(list.body.accounts[0]).sort(), [
     'email',
+    'firstName',
     'id',
+    'lastName',
     'permissions',
   ]);
   await save(user, member.id, ['FULL']).expect(403);

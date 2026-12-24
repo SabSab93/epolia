@@ -19,6 +19,7 @@ export const administration = {
   title: 'Administration Epolia',
   icon: IconAdmin,
 }
+export const invitationPath = administration.path + '/invitation'
 export const adminLoginPath = administration.path + '/connexion'
 export const spaces: IAdminSpace[] = [home, project, marketing, administration]
 
