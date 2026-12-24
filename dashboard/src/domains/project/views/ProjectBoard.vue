@@ -4,14 +4,16 @@
       <BaseTitle level="h1">{{
         deliveries ? sections.deliveries.title : sections.sprints.title
       }}</BaseTitle>
-      <RouterLink class="admin-action inline-flex items-center" :to="other.path">{{
-        other.title
-      }}</RouterLink>
+      <RouterLink
+        class="admin-action inline-flex items-center"
+        :to="{ path: other.path, query: choice ? { sprint: choice } : {} }"
+        >{{ other.title }}</RouterLink
+      >
     </header>
     <div class="flex flex-wrap items-end gap-epolia-md">
       <label v-if="board" class="grid min-w-0 flex-[1_1_12rem] gap-epolia-xs font-semibold"
-        >Sprint d’engagement
-        <select v-model="choice" class="admin-field">
+        >Sprint
+        <select v-model="choice" class="admin-field" @change="persistChoice">
           <option v-for="s in board.sprints" :key="s.title" :value="s.title">{{ s.title }}</option>
         </select>
       </label>
@@ -43,7 +45,7 @@
     </p>
     <p v-if="board && sprintNotice" role="status">{{ sprintNotice }}</p>
     <template v-if="active && board">
-      <DeliveryMetrics v-if="deliveries" :as-of="board.asOf" :sprint="active.sprint" />
+      <DeliveryMetrics v-if="deliveries" :board="board" :sprint="active.sprint" />
       <template v-else>
         <div class="grid grid-cols-1 gap-epolia-md xl:grid-cols-2">
           <BaseCard>
@@ -66,8 +68,8 @@
               ></div>
             </div>
             <p>
-              {{ active.tickets.length }} cartes au total. Les fiches de sprint et les parents sont
-              exclus du calcul.
+              {{ active.tickets.length }} cartes au total. Les fiches de sprint, les parents et les
+              abandons sont exclus du calcul.
             </p>
             <p v-if="active.sprint.commitment">
               Ajouts hors engagement initial · {{ active.added.length }}
@@ -79,31 +81,18 @@
               <BaseTitle>Clôtures par période</BaseTitle>
               <p>Tous sprints d’origine confondus</p>
             </template>
-            <ol class="grid gap-epolia-xs">
-              <li
-                v-for="row in history"
-                :key="row.sprint.title"
-                :aria-current="row.sprint.title === choice ? 'true' : undefined"
-                class="flex min-w-0 flex-wrap items-center gap-epolia-xs tabular-nums"
-                :class="{ 'font-bold': row.sprint.title === choice }"
-              >
-                <span
-                  >{{ row.sprint.title
-                  }}{{ row.complete || row.beforeStart ? '' : ' · en cours' }}</span
-                >
-                <div
-                  class="min-w-0 flex-1 rounded-epolia bg-epolia-secondary-active"
-                  aria-hidden="true"
-                >
-                  <div
-                    class="h-epolia-sm rounded-epolia"
-                    :class="row.sprint.title === choice ? 'bg-epolia-primary' : 'bg-epolia-rail'"
-                    :style="{ width: (100 * row.closed.length) / maximum + '%' }"
-                  ></div>
-                </div>
-                <span>{{ row.beforeStart ? 'À venir' : row.closed.length }}</span>
-              </li>
-            </ol>
+            <MetricSeries
+              label="Tickets Done clôturés"
+              :choice="choice"
+              :rows="
+                history.map((row) => ({
+                  title: row.sprint.title,
+                  current: !row.complete && !row.beforeStart,
+                  future: row.beforeStart,
+                  value: row.closed.length,
+                }))
+              "
+            />
             <p class="mt-epolia-xs text-epolia-text-secondary">
               Dernière clôture GitHub des tickets Done.
               <span v-if="active.late.length"
@@ -112,6 +101,13 @@
             </p>
           </BaseCard>
         </div>
+        <SprintReport
+          :key="choice"
+          :row="active"
+          :as-of="board.asOf"
+          :period="period"
+          @filter="filterPeriod"
+        />
         <details class="rounded-epolia border border-epolia-border bg-epolia-surface px-epolia-md">
           <summary class="cursor-pointer py-epolia-md font-semibold">
             Débit, engagement et vélocité de l’équipe
@@ -142,7 +138,20 @@
         </details>
         <BaseCard>
           <template #header>
-            <BaseTitle>Tickets · {{ choice }}</BaseTitle>
+            <BaseTitle id="sprint-tickets" tabindex="-1"
+              >Tickets · {{ choice
+              }}{{
+                period ? ' · ' + groups.find((group) => group.id === period)?.label : ''
+              }}</BaseTitle
+            >
+            <button
+              v-if="period"
+              type="button"
+              class="admin-action w-fit"
+              @click="filterPeriod('')"
+            >
+              Afficher toutes les dates de clôture
+            </button>
             <div v-if="active.tickets.length" class="grid grid-cols-1 gap-epolia-sm md:grid-cols-3">
               <label class="grid min-w-0 gap-epolia-xs font-semibold md:col-span-2"
                 >Rechercher
@@ -168,7 +177,9 @@
                   ? 'Aucun ticket dans ce sprint.'
                   : !filtered.length
                     ? 'Aucun résultat pour ces filtres.'
-                    : filtered.length + ' sur ' + active.tickets.length
+                    : filtered.length +
+                      ' sur ' +
+                      (period ? active.groups[period].length : active.tickets.length)
               }}
             </p>
           </template>
@@ -181,9 +192,10 @@
                 <span class="grid min-w-0 flex-[1_1_23rem] gap-epolia-2xs">
                   <span class="text-sm text-epolia-text-secondary"
                     >{{ reference(ticket) }} · {{ ticket.sprint
-                    }}{{ ticket.parent ? ' · Parent' : '' }}</span
+                    }}{{ ticket.parent ? ' · Parent' : ticket.excluded ? ' · Hors calcul' : ''
+                    }}{{ closingLabel(ticket, active.sprint, board.asOf) }}</span
                   >
-                  <strong class="text-epolia-primary underline underline-offset-2">{{
+                  <strong class="text-epolia-primary underline underline-offset-2 wrap-anywhere">{{
                     ticket.title
                   }}</strong>
                 </span>
@@ -210,7 +222,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { AdminSessionTypes } from '@/domains/auth/adminSession'
 import { sections } from '@/domains/navigation/spaces'
@@ -219,7 +231,18 @@ import {
   formatDay,
   formatStamp,
 } from '@/domains/project/composables/useProjectBoard'
-import { reference } from '@/domains/project/metrics'
+import MetricSeries from '@/domains/project/components/MetricSeries.vue'
+import { groups } from '@/domains/project/report'
+import SprintReport from '@/domains/project/components/SprintReport.vue'
+import {
+  reference,
+  isWork,
+  closureDelay,
+  day,
+  type Timing,
+  type ITicketDto,
+  type ISprintDto,
+} from '@/domains/project/metrics'
 import DeliveryMetrics from '@/domains/project/components/DeliveryMetrics.vue'
 import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
@@ -229,15 +252,29 @@ const {
   board,
   history,
   choice,
+  persistChoice,
   status,
   statuses,
   query,
   filtered,
-  maximum,
+  period,
   active,
   loading,
   error,
   sprintNotice,
   refresh,
 } = useProjectBoard(props.session)
+async function filterPeriod(value: Timing | '') {
+  period.value = value
+  await nextTick()
+  globalThis.document.getElementById('sprint-tickets')?.focus()
+}
+function closingLabel(ticket: ITicketDto, sprint: ISprintDto, asOf: string) {
+  if (!isWork(ticket)) return ''
+  const delay = closureDelay(ticket, sprint, asOf)
+  if (!ticket.closedAt || delay === null) return ' · Ouvert'
+  const timing =
+    day(ticket.closedAt) < sprint.startDate ? ' · Avant le début' : delay > 0 ? ' · J+' + delay : ''
+  return ' · Clos le ' + formatDay(ticket.closedAt) + timing
+}
 </script>

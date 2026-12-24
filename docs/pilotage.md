@@ -11,13 +11,24 @@ Les comptes **Projet** ou **Accès complet** ouvrent **Suivi des sprints**. Choi
 - Le débit compte les tickets acceptés pendant la période. La tenue de l’engagement indique quelle part de la liste de départ a été acceptée pendant la période. La vélocité additionne leurs points sur l’ensemble des tickets acceptés, reports compris. Ces mesures nécessitent des validations datées. Comparer les périodes complètes, avec des règles d’estimation stables. Ne pas en déduire une note individuelle.
 - Sans liste de départ, le nombre de tickets créés après le premier jour donne une indication minimale des ajouts. Un ticket existant peut aussi avoir été ajouté en cours de route.
 
+### Relire un sprint et préparer son bilan
+
+Le détail présente les clôtures avant, pendant et après la période, puis les tickets encore ouverts. Un clic sur une catégorie filtre les tickets. Le repère `J+2` correspond à deux jours calendaires après la fin du sprint, heure de Paris. Les parents, fiches de sprint, doublons et tickets abandonnés sont exclus du calcul. Le tableau utilise les cartes et leurs statuts disponibles à la lecture. Il ne reconstitue pas les déplacements ou réouvertures passés.
+
+Les bilans écrits des sprints 1, 2, 4 et 5 sont résumés séparément, avec un lien vers le commentaire d’origine. Ce sont des relevés datés. Le cinquième est partiel. Pour ajouter une nouvelle référence vérifiée, renseigner la période, le commentaire et son résumé dans [report.ts](../dashboard/src/domains/project/report.ts). L’absence de bilan ne vaut jamais confirmation d’un sprint tenu.
+
+1. Choisir le sprint. Son nom reste dans le lien entre le suivi et les livraisons.
+2. Examiner les rattrapages et les tickets ouverts. Comparer les chiffres courants aux engagements écrits.
+3. Ouvrir **Préparer le bilan de fin de sprint**. Avant l’échéance, le texte est provisoire. Le texte couvre le sprint entier, indépendamment des filtres.
+4. Copier, relire et compléter le texte avec les causes des retards et les actions décidées. Suivre **Ouvrir la fiche du sprint** puis coller le commentaire dans GitHub. L’Admin ne publie rien.
+
 ## Actualiser les données
 
 La route `GET /api/admin/project` vérifie les droits à chaque lecture. Le navigateur ne reçoit aucun identifiant de connexion GitHub. La lecture se fait à l’ouverture de **Suivi des sprints** ou **Livraisons DORA**, au retour sur l’onglet et toutes les cinq minutes tant que la page reste visible. **Actualiser** permet une lecture immédiate. Si deux consultations arrivent ensemble sur le même serveur, elles partagent la requête en cours.
 
 **GitHub** suivi de l’heure de Paris indique une lecture réussie. En cas de panne, l’Admin conserve le dernier résultat complet disponible en mémoire. Si le serveur vient de redémarrer, il peut utiliser l’export privé daté. Un avertissement signale le secours et la date d’origine reste visible. En cas de retrait des droits, le serveur refuse la lecture et l’écran efface le tableau.
 
-Le code interroge uniquement le [projet Epolia](https://github.com/users/SabSab93/projects/7). Les champs Sprint et Status, les issues, leur dernière clôture et les liens de parenté alimentent les calculs. La DEV et la future PROD liront la même source avec des accès indépendants. Les heures de lecture peuvent différer. Les comptes, les données étudiantes et les secrets restent séparés.
+Le code interroge le [projet Epolia](https://github.com/users/SabSab93/projects/7). Les champs Sprint et Status, les issues, leur dernière clôture et les liens de parenté alimentent les calculs. La DEV et la future PROD liront la même source avec des accès indépendants. Les heures de lecture peuvent différer. Les comptes, les données étudiantes et les secrets restent séparés.
 
 ### Accès de lecture
 
@@ -31,11 +42,13 @@ Réserver `ADMIN_GITHUB_PROJECT_TOKEN` au serveur, comme secret de la Preview pr
 2. Préparer hors du dépôt un JSON privé selon le type `Board` de [project.ts](../server/src/modules/project/project.ts). Utiliser `asOf` au format ISO avec fuseau, `sprints` avec titre, date de départ et durée en jours, et `issues` avec identifiant GitHub, titre, URL, sprint, statut, indicateur de parent et dates. Pour un statut inconnu, utiliser `null`. Ne pas inclure les personnes, descriptions ou commentaires.
 3. Compresser le JSON en gzip et l’encoder en base64. Après accord, remplacer uniquement `ADMIN_PROJECT_SNAPSHOT` côté serveur sur la Preview Admin protégée. Reconstruire la Preview, vérifier les effectifs et les droits, puis rattacher l’adresse DEV. La date du relevé ne change jamais lors d’une simple consultation.
 
-Les champs historiques facultatifs sont `commitment` (identifiants figés au départ), `acceptedAt` (instant de validation, `null` pour une non-validation attestée, champ absent si inconnu) et `points` (estimation comparable). La lecture GitHub seule ne produit pas cet historique.
+Les champs historiques facultatifs sont `commitment` (identifiants figés au départ), `acceptedAt` (instant de validation, `null` pour une non-validation attestée, champ absent si inconnu) et `points` (estimation comparable). La lecture GitHub seule ne produit pas cet historique. Avec un relevé complémentaire, les validations et estimations sont rapprochées par identifiant et URL. Les engagements et journaux sont repris uniquement si le nom, le début et la durée du sprint correspondent. Une absence de validation attestée dans un ancien relevé ne prouve rien après ce relevé.
 
 ## Livraisons DORA
 
-Sélectionner un sprint et une application. Seule la production réelle entre dans les [cinq indicateurs DORA](https://dora.dev/guides/dora-metrics/). L’environnement actuel est simulé. La DEV, la PP, les tests de retour arrière et les fusions de PR sont exclus.
+Sélectionner un sprint et une application. **Activité GitHub** lit les dates d’ouverture et de fusion des PR des trois dépôts publics. Les barres comparent les effectifs et les délais médians par application. Une PR est comptée une seule fois à sa date de fusion, quel que soit le sprint d’ouverture. Les jours non travaillés restent dans la durée. Une lecture incomplète masque les chiffres du seul dépôt concerné. Aucun classement individuel.
+
+**DORA** compare un indicateur à la fois sur les sprints couverts par un journal daté. Une mesure absente apparaît avec un tiret. Un journal contenant seulement des simulations ne permet pas de déduire une fréquence nulle. Seule la production réelle entre dans les [cinq indicateurs DORA](https://dora.dev/guides/dora-metrics/). L’environnement actuel est simulé. La DEV, la PP, les tests de retour arrière et les fusions de PR sont exclus.
 
 Pour une période observée, le journal facultatif `production` du sprint sépare `Front`, `Back` et `Admin`. Le contrat `Deployment` est dans le même fichier serveur. Utiliser une liste vide uniquement pour un service observé sans déploiement. Omettre le journal quand la mesure manque. Fournir l’identifiant unique de chaque mise en ligne, ses commits datés, son état, l’heure de rétablissement éventuelle et la qualification des correctifs imprévus. Aucun journal de production n’est activé actuellement.
 
