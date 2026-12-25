@@ -134,14 +134,21 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
       return savedPosition ?? { top: 0 }
     },
   })
+  let checkedSession = false
   router.beforeEach(async (to, from) => {
     to.meta.session = session
     const path = to.matched[0]?.path
     if (path === administration.path && to.hash === '#equipe')
       return { path: team.path, replace: true }
     if (path === invitationPath) return true
+    if (
+      !checkedSession ||
+      (session.signedIn.value && from.path !== adminLoginPath && path !== adminLoginPath)
+    ) {
+      checkedSession = true
+      await session.refresh()
+    }
     if (path === adminLoginPath) return session.signedIn.value ? home.path : true
-    if (from.path !== adminLoginPath) await session.refresh()
     if (!session.signedIn.value) return { path: adminLoginPath, query: { redirect: to.fullPath } }
     if (!to.redirectedFrom && from.path !== adminLoginPath) session.message.value = ''
     if (!path || !canVisit(session, path)) {

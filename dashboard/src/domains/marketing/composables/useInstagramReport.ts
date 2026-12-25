@@ -115,7 +115,6 @@ export function useInstagramReport(
         const data = await requestJson(
           `/api/admin/marketing/instagram?${new URLSearchParams(dates)}`,
           AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
-          { token: session.token() },
         )
         if (request.signal.aborted) return
         if (!isRecord(data) || !validDays(data.days)) throw Error('Incomplete report')

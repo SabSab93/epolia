@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { QrcodeSvg } from 'qrcode.vue'
 import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
 import { createAdminRouter } from '@/router'
@@ -110,6 +111,9 @@ it('strips the fragment, handles an invalid code and submits credentials only', 
   expect(app.text()).toContain('Anne Test')
   expect(app.find('input[type=email]').exists()).toBe(false)
   expect(app.find('svg[role=img]').exists()).toBe(true)
+  const uri = String(app.getComponent(QrcodeSvg).props('value'))
+  expect(uri.startsWith('otpauth://totp/Epolia:')).toBe(true)
+  expect(new URL(uri).searchParams.get('issuer')).toBe('Epolia')
   expect(app.find('nav').exists()).toBe(false)
   const password = 'one-time-fixture'
   await app.get('input[name=password]').setValue(password)

@@ -58,6 +58,9 @@ it('requires both steps and keeps only marketing links until logout', async () =
     { method: 'DELETE', mode: 'same-origin', credentials: 'same-origin' },
   ])
   expect(api.mock.calls.every(([url]) => url.startsWith('/api/admin/'))).toBe(true)
+  app.unmount()
+  await openPage()
+  expect(app.get('h1').text()).toBe('Connexion administrateur')
 })
 
 it('returns to password entry and revokes an unusable session after verification', async () => {
@@ -90,7 +93,12 @@ it('combines selected links and removes them on a visibility change and reload',
   expect(api.mock.calls.some(([, options]) => options.method === 'DELETE')).toBe(false)
   app.unmount()
   await openPage('/marketing')
-  expect(app.get('h1').text()).toBe('Connexion administrateur')
+  expect(links()).toEqual(['Accueil', 'Marketing'])
+  expect(api.mock.calls.filter(([url]) => url.endsWith('/verify'))).toHaveLength(1)
+  expect(
+    api.mock.calls.every(([, options]) => !new Headers(options.headers).has('Authorization')),
+  ).toBe(true)
+  expect(localStorage.length + sessionStorage.length).toBe(0)
 })
 
 it('gives a new account no sections until access is granted', async () => {
@@ -203,4 +211,20 @@ it('removes team data when full access is revoked and reports a stale edit', asy
   await flushPromises()
   expect(router.currentRoute.value.path).toBe('/')
   expect(app.find('#equipe').exists()).toBe(false)
+})
+
+it('keeps the session during a temporary outage and drops it on server revocation', async () => {
+  const api = mockAdmin(undefined, ['MARKETING'])
+  await openPage()
+  await submitLogin(app)
+  api.mockResolvedValueOnce(new Response(null, { status: 503 }))
+  document.dispatchEvent(new Event('visibilitychange'))
+  await flushPromises()
+  expect(links()).toEqual(['Accueil', 'Marketing'])
+  expect(api.mock.calls.some(([, options]) => options.method === 'DELETE')).toBe(false)
+  api.mockResolvedValueOnce(new Response(null, { status: 401 }))
+  document.dispatchEvent(new Event('visibilitychange'))
+  await flushPromises()
+  expect(app.find('nav').exists()).toBe(false)
+  expect(app.text()).toContain('Session expirée')
 })

@@ -30,7 +30,7 @@ afterEach(() => {
 
 function mockApi(handler: (url: string, options: RequestInit) => Response, permissions = ['FULL']) {
   const api = mockAdmin(handler, permissions)
-  return { api, accessToken: api.accessToken }
+  return { api }
 }
 
 function list(...items: IStudentVerificationDto[]) {
@@ -78,7 +78,7 @@ describe('Private document downloads', () => {
           },
         }),
     )
-    return fetchStudentDocument('test', new AbortController().signal, clean.id)
+    return fetchStudentDocument(new AbortController().signal, clean.id)
   }
 
   it.each(['pdf', 'jpg', 'png'])(
@@ -106,7 +106,7 @@ describe('Dossiers étudiants à traiter', () => {
   it('protège la file avec la connexion administrateur', async () => {
     const { api } = mockApi(() => list(), ['MARKETING'])
     const page = await openPage()
-    expect(api).not.toHaveBeenCalled()
+    expect(api.mock.calls.map(([url]) => url)).toEqual(['/api/admin/session'])
 
     await submitLogin(page)
     await flushPromises()
@@ -135,6 +135,7 @@ describe('Dossiers étudiants à traiter', () => {
     expect(page.get('main li time').attributes('datetime')).toBe(clean.createdAt)
     expect(page.text()).not.toContain(clean.id)
     expect(api.mock.calls.map(([url]) => url)).toEqual([
+      '/api/admin/session',
       '/api/admin/login',
       '/api/admin/verify',
       '/api/admin/session',
@@ -251,7 +252,7 @@ describe('Dossiers étudiants à traiter', () => {
   it('télécharge avec la session puis approuve avec les deux dates corrigées', async () => {
     const debutCorrige = '2026-09-10'
     const dateCorrigee = '2027-07-31'
-    const { api, accessToken } = mockApi((url) => {
+    const { api } = mockApi((url) => {
       if (url === detailPath + '/review') {
         return Response.json({
           id: clean.id,
@@ -311,7 +312,8 @@ describe('Dossiers étudiants à traiter', () => {
     await button(page, 'Télécharger le justificatif')!.trigger('click')
     await flushPromises()
     const file = api.mock.calls.find(([url]) => url.endsWith('/document'))
-    expect(new Headers(file?.[1].headers).get('Authorization')).toBe('Bearer ' + accessToken)
+    expect(new Headers(file?.[1].headers).get('X-Epolia-Admin')).toBe('1')
+    expect(new Headers(file?.[1].headers).has('Authorization')).toBe(false)
     expect(file?.[1]).toMatchObject({
       cache: 'no-store',
       mode: 'same-origin',

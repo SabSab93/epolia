@@ -166,12 +166,12 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   }
 
   async function loadQueue(after?: string) {
-    const token = session.token()
-    if (!token || loadingQueue.value || pendingSetup.value || accessDenied.value) return
+    if (!session.signedIn.value || loadingQueue.value || pendingSetup.value || accessDenied.value)
+      return
     loadingQueue.value = true
     queueError.value = ''
     try {
-      const page = await listStudentVerifications(token, signal, after)
+      const page = await listStudentVerifications(signal, after)
       if (signal.aborted) return
       const candidates = page.items.filter(
         (item) => isReviewable(item) && !unavailableIds.has(item.id),
@@ -224,8 +224,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   }
 
   async function openDetail(item: IStudentVerificationDto) {
-    const token = session.token()
-    if (!token || loadingDetail.value || action.value) return
+    if (!session.signedIn.value || loadingDetail.value || action.value) return
     const keepDraft =
       retryDetail.value && selected.value?.id === item.id && (rejecting.value || !!validFrom.value)
     if (!keepDraft) clearSelection()
@@ -236,7 +235,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
     loadingDetail.value = true
     focus('verification-detail-heading')
     try {
-      const result = await getStudentVerification(token, signal, item.id)
+      const result = await getStudentVerification(signal, item.id)
       if (signal.aborted) return
       if (!isReviewable(result)) {
         showUnavailable(item.id, 'Ce dossier n’est plus à traiter.')
@@ -274,14 +273,13 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   }
 
   async function downloadDocument() {
-    const token = session.token()
     const item = detail.value
-    if (!token || !item || !canReview.value || action.value) return
+    if (!session.signedIn.value || !item || !canReview.value || action.value) return
     action.value = 'download'
     actionError.value = ''
     notice.value = ''
     try {
-      const { name, blob } = await fetchStudentDocument(token, signal, item.id)
+      const { name, blob } = await fetchStudentDocument(signal, item.id)
       if (signal.aborted) return
       const objectUrl = URL.createObjectURL(blob)
       try {
@@ -347,15 +345,14 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   }
 
   async function confirmDecision(decision: StudentVerificationDecisionTypes) {
-    const token = session.token()
     const item = detail.value
-    if (!token || !item || action.value) return
+    if (!session.signedIn.value || !item || action.value) return
     action.value = 'review'
     fieldError.value = ''
     actionError.value = ''
     notice.value = ''
     try {
-      await reviewStudentVerification(token, signal, item.id, decision)
+      await reviewStudentVerification(signal, item.id, decision)
       if (signal.aborted) return
       removeFromQueue(item.id)
       clearSelection()

@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm ci --prefix server && npm ci --prefix dashboard",
-  "buildCommand": "npm run prisma:generate --prefix server && npm run build --prefix server && node server/verify-deployment.mjs && npm run build --prefix dashboard",
-  "outputDirectory": "dashboard/dist",
+  "installCommand": "npm ci --prefix server && (test -s site/index.html || npm ci --prefix dashboard)",
+  "buildCommand": "npm run prisma:generate --prefix server && npm run build --prefix server && node server/verify-deployment.mjs && (test -s site/index.html || (npm run build --prefix dashboard && mv dashboard/dist site))",
+  "outputDirectory": "site",
   "regions": ["fra1"],
   "functions": {
     "api/handler.mjs": { "includeFiles": "server/prisma/supabase-ca.crt" }

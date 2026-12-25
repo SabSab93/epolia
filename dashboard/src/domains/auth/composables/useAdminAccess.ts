@@ -22,7 +22,7 @@ export function useAdminAccess() {
     }
   })
   function checkSession() {
-    if (!document.hidden) void session.refresh()
+    if (!document.hidden && signedIn.value) void session.refresh()
   }
   onMounted(() => document.addEventListener('visibilitychange', checkSession))
   onBeforeUnmount(() => document.removeEventListener('visibilitychange', checkSession))

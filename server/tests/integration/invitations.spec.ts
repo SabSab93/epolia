@@ -5,7 +5,7 @@ import { TOTP } from 'otpauth';
 import request from 'supertest';
 import { createApp } from '../../src/app.ts';
 import { startSession, tokenHash } from '../../src/modules/auth/session.ts';
-import { db, owner, disconnect } from './fixture.ts';
+import { db, owner, disconnect, sessionHeaders } from './fixture.ts';
 
 after(disconnect);
 const api = request(createApp(db, randomBytes(32)));
@@ -33,16 +33,16 @@ async function session(full: boolean) {
       permissions: { create: { permission: full ? 'FULL' : 'MARKETING' } },
     },
   });
-  return 'Bearer ' + (await startSession(db, account.id, true)).token;
+  return (await startSession(db, account.id, true)).token;
 }
 const invite = (auth: string, data: object) =>
-  api.post(team).set('Authorization', auth).send(data);
+  api.post(team).set(sessionHeaders(auth)).send(data);
 
 test('only full members manage invitations, with a single outstanding link per address', async () => {
   const admin = await session(true);
   const user = await session(false);
   await api.get(team).expect(401);
-  await api.get(team).set('Authorization', user).expect(403);
+  await api.get(team).set(sessionHeaders(user)).expect(403);
   await invite(user, identity).expect(403);
   for (const patch of [
     { firstName: '  ' },
@@ -61,7 +61,7 @@ test('only full members manage invitations, with a single outstanding link per a
   assert.equal(row.tokenHash, tokenHash(created.token));
   const { body: list } = await api
     .get(team)
-    .set('Authorization', admin)
+    .set(sessionHeaders(admin))
     .expect(200);
   assert.deepEqual(list.invitations, [created.invitation]);
   assert(
@@ -73,16 +73,16 @@ test('only full members manage invitations, with a single outstanding link per a
   }).expect(409);
   await api
     .delete(team + '/' + id)
-    .set('Authorization', user)
+    .set(sessionHeaders(user))
     .expect(403);
   await api
     .post(team + '/' + id + '/renew')
-    .set('Authorization', user)
+    .set(sessionHeaders(user))
     .expect(403);
   const original = await preview(created.token).expect(200);
   const { body: fresh } = await api
     .post(team + '/' + id + '/renew')
-    .set('Authorization', admin)
+    .set(sessionHeaders(admin))
     .expect(200);
   await preview(created.token).expect(410);
   await preview(fresh.token).expect(200);
@@ -99,11 +99,11 @@ test('only full members manage invitations, with a single outstanding link per a
   await activate(fresh.token, {}).expect(410);
   const { body: renewed } = await api
     .post(team + '/' + fresh.invitation.id + '/renew')
-    .set('Authorization', admin)
+    .set(sessionHeaders(admin))
     .expect(200);
   await api
     .delete(team + '/' + renewed.invitation.id)
-    .set('Authorization', admin)
+    .set(sessionHeaders(admin))
     .expect(204);
   await preview(renewed.token).expect(410);
 });
@@ -158,20 +158,25 @@ for (const permission of ['MARKETING', 'FULL']) {
         .send({ email, password })
         .expect(202);
       const challenge = login.body.challenge;
-      await api.post('/api/admin/verify').send({ challenge, code }).expect(401);
+      await api
+        .post('/api/admin/verify')
+        .set('X-Epolia-Admin', '1')
+        .send({ challenge, code })
+        .expect(401);
       const next = otp.generate({ timestamp: Date.now() + 30000 });
       const verified = await api
         .post('/api/admin/verify')
+        .set('X-Epolia-Admin', '1')
         .send({ challenge, code: next })
         .expect(200);
-      const auth = 'Bearer ' + verified.body.token;
-      await api
-        .get('/api/admin/access/MARKETING')
-        .set('Authorization', auth)
-        .expect(204);
+      const headers = {
+        Cookie: verified.headers['set-cookie'][0].split(';')[0],
+        'X-Epolia-Admin': '1',
+      };
+      await api.get('/api/admin/access/MARKETING').set(headers).expect(204);
       await api
         .get('/api/admin/team')
-        .set('Authorization', auth)
+        .set(headers)
         .expect(permission === 'FULL' ? 200 : 403);
     },
   );
@@ -199,7 +204,7 @@ test('activation leaves a separately created account unchanged and cannot insert
   await preview(token).expect(410);
   await api
     .post(team + '/' + invitation.id + '/renew')
-    .set('Authorization', admin)
+    .set(sessionHeaders(admin))
     .expect(410);
   assert.deepEqual(await db.account.findUnique({ where: { email } }), existing);
   assert.equal(await db.grant.count({ where: { accountId: existing.id } }), 0);

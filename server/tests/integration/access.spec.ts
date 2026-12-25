@@ -4,7 +4,7 @@ import test, { after } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../../src/app.ts';
 import { startSession } from '../../src/modules/auth/session.ts';
-import { db, owner, disconnect } from './fixture.ts';
+import { db, owner, disconnect, sessionHeaders } from './fixture.ts';
 
 after(disconnect);
 
@@ -28,13 +28,13 @@ test('independent section grants, direct requests and concurrent changes to full
       secondFactor: 'fixture',
     },
   });
-  const admin = 'Bearer ' + (await startSession(db, first.id, true)).token;
-  const user = 'Bearer ' + (await startSession(db, member.id, true)).token;
+  const admin = (await startSession(db, first.id, true)).token;
+  const user = (await startSession(db, member.id, true)).token;
   const marketing = '/api/admin/marketing/instagram';
   await api.get(marketing).expect(401);
   await api
     .get(marketing)
-    .set('Authorization', admin)
+    .set(sessionHeaders(admin))
     .expect(503, { code: 'ANALYTICS_DISABLED' });
   const team = '/api/admin/team';
   const save = (
@@ -45,25 +45,22 @@ test('independent section grants, direct requests and concurrent changes to full
   ) =>
     api
       .put(team + '/' + id + '/permissions')
-      .set('Authorization', auth)
+      .set(sessionHeaders(auth))
       .send({ permissions, expectedPermissions });
   const access = (permission: string) =>
-    api.get('/api/admin/access/' + permission).set('Authorization', user);
+    api.get('/api/admin/access/' + permission).set(sessionHeaders(user));
   await api.get('/api/admin/project').expect(401);
   await api
     .get('/api/admin/project')
-    .set('Authorization', admin)
+    .set(sessionHeaders(admin))
     .expect('Cache-Control', 'no-store')
     .expect(200);
   await api.get(team).expect(401);
   await api
     .get(team)
-    .set(
-      'Authorization',
-      'Bearer ' + (await startSession(db, first.id, false)).token,
-    )
+    .set(sessionHeaders((await startSession(db, first.id, false)).token))
     .expect(401);
-  const list = await api.get(team).set('Authorization', admin).expect(200);
+  const list = await api.get(team).set(sessionHeaders(admin)).expect(200);
   assert.deepEqual(Object.keys(list.body.accounts[0]).sort(), [
     'email',
     'firstName',
@@ -93,7 +90,7 @@ test('independent section grants, direct requests and concurrent changes to full
   }
   await api
     .put(team + '/' + member.id + '/permissions')
-    .set('Authorization', admin)
+    .set(sessionHeaders(admin))
     .send({ permissions: ['FULL'] })
     .expect(400);
   let previous: string[] = [];
@@ -108,7 +105,7 @@ test('independent section grants, direct requests and concurrent changes to full
     previous = permissions;
     await api
       .get(marketing)
-      .set('Authorization', user)
+      .set(sessionHeaders(user))
       .expect(permissions.includes('MARKETING') ? 503 : 403);
     for (const permission of [
       'PROJECT',
@@ -124,16 +121,16 @@ test('independent section grants, direct requests and concurrent changes to full
     }
     await api
       .get('/api/admin/project')
-      .set('Authorization', user)
+      .set(sessionHeaders(user))
       .expect(permissions.includes('PROJECT') ? 200 : 403);
-    await api.get(team).set('Authorization', user).expect(403);
+    await api.get(team).set(sessionHeaders(user)).expect(403);
     await api
       .get('/api/admin/student-verifications')
-      .set('Authorization', user)
+      .set(sessionHeaders(user))
       .expect(permissions.includes('STUDENT_RECORDS') ? 503 : 403);
     await api
       .patch('/api/admin/student-specialty-suggestions/1')
-      .set('Authorization', user)
+      .set(sessionHeaders(user))
       .expect(permissions.includes('SERVICES') ? 503 : 403);
   }
   await save(admin, member.id, ['FULL'], ['MARKETING']).expect(409, {
@@ -142,7 +139,7 @@ test('independent section grants, direct requests and concurrent changes to full
   await access('MARKETING').expect(403);
   await save(admin, member.id, ['FULL'], previous.reverse()).expect(204);
   await access('MARKETING').expect(204);
-  await api.get(team).set('Authorization', user).expect(200);
+  await api.get(team).set(sessionHeaders(user)).expect(200);
   const results = await Promise.all([
     save(admin, first.id, [], ['FULL']),
     save(user, member.id, [], ['FULL']),

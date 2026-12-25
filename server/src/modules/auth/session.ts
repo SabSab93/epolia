@@ -11,7 +11,8 @@ export async function startSession(
   verified: boolean,
 ) {
   const token = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + (verified ? 60 : 3) * 60_000);
+  const lifetimeMinutes = verified ? 8 * 60 : 3;
+  const expiresAt = new Date(Date.now() + lifetimeMinutes * 60_000);
   await db.session.create({
     data: { tokenHash: tokenHash(token), accountId, verified, expiresAt },
   });

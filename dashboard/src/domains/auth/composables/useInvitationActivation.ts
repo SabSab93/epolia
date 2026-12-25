@@ -28,11 +28,11 @@ export function useInvitationActivation() {
   const success = useTemplateRef<HTMLElement>('success')
   const uri = computed(
     () =>
-      'otpauth://totp/Epolia%20Admin:' +
+      'otpauth://totp/Epolia:' +
       encodeURIComponent(invitation.value?.email ?? '') +
       '?secret=' +
       secret.value +
-      '&issuer=Epolia%20Admin&digits=6&period=30&algorithm=SHA1',
+      '&issuer=Epolia&digits=6&period=30&algorithm=SHA1',
   )
 
   function clear() {

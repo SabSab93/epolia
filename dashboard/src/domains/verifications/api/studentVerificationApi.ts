@@ -33,10 +33,10 @@ function readVerification(data: unknown, id: string): IStudentVerificationDto {
   return data
 }
 
-export async function listStudentVerifications(token: string, signal: AbortSignal, after?: string) {
+export async function listStudentVerifications(signal: AbortSignal, after?: string) {
   const query = new URLSearchParams({ reviewable: 'true' })
   if (after) query.set('after', after)
-  const data = await requestJson(`${verificationsPath}?${query}`, signal, { token })
+  const data = await requestJson(`${verificationsPath}?${query}`, signal)
   if (
     !isRecord(data) ||
     !Array.isArray(data.items) ||
@@ -49,20 +49,19 @@ export async function listStudentVerifications(token: string, signal: AbortSigna
   return { items: data.items as IStudentVerificationDto[], nextCursor: data.nextCursor }
 }
 
-export async function getStudentVerification(token: string, signal: AbortSignal, id: string) {
+export async function getStudentVerification(signal: AbortSignal, id: string) {
   const data = await requestJson(
     `${verificationsPath}/${encodeURIComponent(id)}?reviewable=true`,
     signal,
-    { token },
   )
   return readVerification(data, id)
 }
 
-export async function fetchStudentDocument(token: string, signal: AbortSignal, id: string) {
+export async function fetchStudentDocument(signal: AbortSignal, id: string) {
   const response = await requestApi(
     `${verificationsPath}/${encodeURIComponent(id)}/document`,
     signal,
-    { token, accept: 'application/octet-stream' },
+    { accept: 'application/octet-stream' },
   )
   const name = response.headers
     .get('Content-Disposition')
@@ -74,13 +73,11 @@ export async function fetchStudentDocument(token: string, signal: AbortSignal, i
 }
 
 export async function reviewStudentVerification(
-  token: string,
   signal: AbortSignal,
   id: string,
   decision: StudentVerificationDecisionTypes,
 ) {
   const data = await requestJson(`${verificationsPath}/${encodeURIComponent(id)}/review`, signal, {
-    token,
     body: decision,
     method: 'PATCH',
   })

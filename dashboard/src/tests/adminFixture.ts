@@ -6,27 +6,29 @@ export function mockAdmin(
   permissions = ['FULL'],
   expiresIn = 3600,
 ) {
-  const accessToken = 'a'.repeat(43)
+  let authenticated = false
   const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString()
   const api = vi.fn(async (url: string, options: RequestInit) => {
     if (url === '/api/admin/login')
       return Response.json({ challenge: 'test', expiresAt }, { status: 202 })
     if (url === '/api/admin/verify') {
       const input = JSON.parse(String(options.body))
-      return input.code === '123456' && input.challenge === 'test'
-        ? Response.json({ token: accessToken, expiresAt })
-        : new Response(null, { status: 401 })
+      authenticated = input.code === '123456' && input.challenge === 'test'
+      return authenticated ? Response.json({ expiresAt }) : new Response(null, { status: 401 })
     }
     if (url === '/api/admin/session') {
-      if (new Headers(options.headers).get('Authorization') !== 'Bearer ' + accessToken)
+      if (!authenticated || new Headers(options.headers).get('X-Epolia-Admin') !== '1')
         return new Response(null, { status: 401 })
-      if (options.method === 'DELETE') return new Response(null, { status: 204 })
+      if (options.method === 'DELETE') {
+        authenticated = false
+        return new Response(null, { status: 204 })
+      }
       return Response.json({ id: 'first', email: 'admin@example.test', permissions, expiresAt })
     }
     return handler(url, options) ?? Response.json([])
   })
   vi.stubGlobal('fetch', api)
-  return Object.assign(api, { accessToken })
+  return api
 }
 
 export async function submitPassword(page: VueWrapper) {

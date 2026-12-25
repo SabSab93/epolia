@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { ApiError, isRecord, requestApi, requestJson } from '@/shared/api/apiClient'
 
 export const permissionLabels = {
@@ -19,92 +19,78 @@ export function validGrants(value: unknown): value is PermissionTypes[] {
 }
 
 export function createAdminSession() {
-  const accessToken = ref<string>()
+  const signedIn = ref(false)
   const grants = ref<PermissionTypes[]>([])
   const message = ref('')
-  const signedIn = computed(() => !!accessToken.value)
-  let expiresAt = 0
   let expirationTimer: number | undefined
   let pending: AbortController | undefined
+  const unavailable = 'Vérification des accès indisponible. Actualisez la page pour réessayer.'
 
   function allows(permission: PermissionTypes) {
     return grants.value.includes('FULL') || grants.value.includes(permission)
   }
 
-  function revoke(value: string) {
-    return requestApi('/api/admin/session', AbortSignal.timeout(5000), {
-      token: value,
-      method: 'DELETE',
-    })
+  function revoke() {
+    void requestApi('/api/admin/session', AbortSignal.timeout(5000), { method: 'DELETE' }).catch(
+      () => {
+        if (!signedIn.value)
+          message.value = 'Déconnexion non confirmée. Vérifiez votre connexion et réessayez.'
+      },
+    )
   }
 
   function signOut(reason = '') {
     pending?.abort()
-    const previous = accessToken.value
     window.clearTimeout(expirationTimer)
+    if (signedIn.value && !reason) revoke()
     grants.value = []
     message.value = reason
-    accessToken.value = undefined
-    if (previous && reason !== expiredSessionMessage) {
-      void revoke(previous).catch(() => {
-        if (signedIn.value) return
-        message.value =
-          'Session fermée sur cet appareil. La fermeture côté serveur reste à confirmer.'
-      })
-    }
+    signedIn.value = false
   }
 
-  function token() {
-    if (accessToken.value && expiresAt <= Date.now()) signOut(expiredSessionMessage)
-    return accessToken.value
-  }
-
-  async function loadProfile(value: string, signal: AbortSignal) {
-    const data = await requestJson('/api/admin/session', signal, { token: value })
+  async function loadProfile(signal: AbortSignal) {
+    const data = await requestJson('/api/admin/session', signal)
     if (signal.aborted) return
     if (!isRecord(data) || !validGrants(data.permissions) || typeof data.expiresAt !== 'string')
       throw new Error('Invalid session')
-    expiresAt = Date.parse(data.expiresAt)
+    const expiresAt = Date.parse(data.expiresAt)
     if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new ApiError(401)
     window.clearTimeout(expirationTimer)
     expirationTimer = window.setTimeout(
       () => signOut(expiredSessionMessage),
       expiresAt - Date.now(),
     )
+    if (message.value === unavailable) message.value = ''
     grants.value = data.permissions
-    accessToken.value = value
+    signedIn.value = true
   }
 
   async function refresh() {
-    const value = token()
-    if (!value) return
     pending?.abort()
     const request = new AbortController()
     pending = request
     try {
-      await loadProfile(value, request.signal)
+      await loadProfile(AbortSignal.any([request.signal, AbortSignal.timeout(15000)]))
     } catch (error) {
-      if (!request.signal.aborted)
-        signOut(
-          error instanceof ApiError && error.status === 401
-            ? expiredSessionMessage
-            : 'Vérification des accès indisponible. Reconnectez-vous.',
-        )
+      if (request.signal.aborted) return
+      if (error instanceof ApiError && error.status === 401) {
+        signOut(signedIn.value ? expiredSessionMessage : '')
+      } else {
+        message.value = unavailable
+      }
     }
   }
 
   async function verify(challenge: string, code: string, signal: AbortSignal) {
-    const data = await requestJson('/api/admin/verify', signal, { body: { challenge, code } })
-    if (!isRecord(data) || typeof data.token !== 'string' || !/^[\w-]{43}$/.test(data.token))
-      throw new Error('Invalid token')
+    await requestApi('/api/admin/verify', signal, { body: { challenge, code } })
     try {
-      await loadProfile(data.token, signal)
-      if (signal.aborted) void revoke(data.token).catch(() => undefined)
+      await loadProfile(signal)
+      if (signal.aborted) revoke()
     } catch {
-      void revoke(data.token).catch(() => undefined)
+      revoke()
       throw new Error('Unable to load session')
     }
   }
 
-  return { signedIn, message, allows, verify, refresh, signOut, token }
+  return { signedIn, message, allows, verify, refresh, signOut }
 }

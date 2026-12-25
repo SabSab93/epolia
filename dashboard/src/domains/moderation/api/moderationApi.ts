@@ -45,17 +45,12 @@ function isCatalogService(value: unknown): value is IModerationCatalogServiceDto
   )
 }
 
-export async function listSuggestions(
-  token: string,
-  signal: AbortSignal,
-  emailPending: boolean,
-  after?: string,
-) {
+export async function listSuggestions(signal: AbortSignal, emailPending: boolean, after?: string) {
   const query = new URLSearchParams()
   if (emailPending) query.set('email', 'pending')
   if (after) query.set('after', after)
   const suffix = query.size ? `?${query}` : ''
-  const data = await requestJson(`${suggestionsPath}${suffix}`, signal, { token })
+  const data = await requestJson(`${suggestionsPath}${suffix}`, signal)
   if (!Array.isArray(data) || !data.every(isSuggestion)) {
     throw new Error('Liste de demandes invalide')
   }
@@ -68,20 +63,18 @@ export async function listSuggestions(
   return data
 }
 
-export async function loadModerationCatalog(token: string, signal: AbortSignal) {
-  const data = await requestJson(`${suggestionsPath}/catalog`, signal, { token })
+export async function loadModerationCatalog(signal: AbortSignal) {
+  const data = await requestJson(`${suggestionsPath}/catalog`, signal)
   if (!Array.isArray(data) || !data.every(isCatalogService)) throw new Error('Catalogue invalide')
   return data
 }
 
 export async function submitSuggestionDecision(
-  token: string,
   signal: AbortSignal,
   id: string,
   decision: SuggestionDecisionTypes,
 ): Promise<ISuggestionDecisionDto> {
   const data = await requestJson(`${suggestionsPath}/${encodeURIComponent(id)}/decision`, signal, {
-    token,
     body: decision,
   })
   if (

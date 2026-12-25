@@ -53,7 +53,7 @@ describe('Modération des demandes de prestations', () => {
     const fetchStub = mockAdmin(undefined, ['MARKETING'])
     const page = await openPage()
     expect(page.find('nav').exists()).toBe(false)
-    expect(fetchStub).not.toHaveBeenCalled()
+    expect(fetchStub.mock.calls.map(([url]) => url)).toEqual(['/api/admin/session'])
     await submitLogin(page)
     expect(page.get('[aria-live="polite"]').text()).toContain('pas accès')
     expect(fetchStub.mock.calls.some(([url]) => url.startsWith(queuePath))).toBe(false)
@@ -98,9 +98,8 @@ describe('Modération des demandes de prestations', () => {
     await flushPromises()
     const call = fetchStub.mock.calls.find(([url]) => url.endsWith('/decision'))
     expect(call?.[0]).toBe(`${queuePath}/${request.id}/decision`)
-    expect(new Headers(call?.[1].headers).get('Authorization')).toBe(
-      `Bearer ${fetchStub.accessToken}`,
-    )
+    expect(new Headers(call?.[1].headers).get('X-Epolia-Admin')).toBe('1')
+    expect(new Headers(call?.[1].headers).has('Authorization')).toBe(false)
     expect(JSON.parse(String(call?.[1].body))).toEqual({
       status: 'APPROVED',
       serviceId: 'hors-cesu-110',

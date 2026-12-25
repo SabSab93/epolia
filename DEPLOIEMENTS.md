@@ -31,6 +31,8 @@ La version doit correspondre à celle de `dashboard/package.json` et de `dashboa
 | DEV · Vercel | `git tag dev-v1.0.0-rc2` | `git push origin dev-v1.0.0-rc2` |
 | PROD · Vercel | `git tag v1.0.0` | `git push origin v1.0.0` |
 
+GitHub compile le dashboard une seule fois pour Docker et Vercel. Si la validation PROD attend plus de sept jours, relance toutes les étapes du workflow pour reconstruire les fichiers.
+
 **Après ton accord**, GitHub publie le tableau de bord et son serveur sur [epolia-admin.vercel.app](https://epolia-admin.vercel.app). La base PROD est séparée. Les dossiers étudiants restent fermés en attendant l’API PROD.
 
 ## Suivre la livraison

@@ -128,13 +128,12 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
   }
 
   async function loadQueue(after?: string) {
-    const token = session.token()
-    if (!token || loading.value || savingId.value) return
+    if (!session.signedIn.value || loading.value || savingId.value) return
     const signal = requests.signal
     loading.value = true
     queueError.value = ''
     try {
-      const page = await listSuggestions(token, signal, queue.value === 'email', after)
+      const page = await listSuggestions(signal, queue.value === 'email', after)
       if (signal.aborted) return
       if (after) {
         const known = new Set(suggestions.value.map(({ id }) => id))
@@ -161,13 +160,12 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
   }
 
   async function refreshCatalog() {
-    const token = session.token()
-    if (!token || loadingCatalog.value) return
+    if (!session.signedIn.value || loadingCatalog.value) return
     const signal = requests.signal
     loadingCatalog.value = true
     catalogError.value = ''
     try {
-      const services = await loadModerationCatalog(token, signal)
+      const services = await loadModerationCatalog(signal)
       if (!signal.aborted) catalog.value = services
     } catch {
       if (!signal.aborted) {
@@ -224,15 +222,14 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
   }
 
   async function sendDecision(suggestion: ISuggestionDto, decision: SuggestionDecisionTypes) {
-    const token = session.token()
-    if (!token || savingId.value || loading.value) return
+    if (!session.signedIn.value || savingId.value || loading.value) return
     const signal = requests.signal
     const { id } = suggestion
     savingId.value = id
     notice.value = ''
     decisionError.value = undefined
     try {
-      const result = await submitSuggestionDecision(token, signal, id, decision)
+      const result = await submitSuggestionDecision(signal, id, decision)
       if (signal.aborted) return
       const emailResult = emailResults[result.emailStatus]
       notice.value = (queue.value === 'review' ? 'Décision enregistrée. ' : '') + emailResult
