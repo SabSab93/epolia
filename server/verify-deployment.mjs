@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { projectReader } from './dist/modules/project/project.js';
 import app from '../api/handler.mjs';
 import { createPrismaClient } from './dist/prisma/client.js';
 
@@ -17,3 +18,23 @@ if (process.env.ADMIN_ENV === 'prod') {
   }
 }
 console.log('Admin health and access verified');
+
+// A temporary GitHub outage should not prevent an Admin deployment.
+if (!process.env.ADMIN_GITHUB_PROJECT_TOKEN?.trim()) {
+  console.warn('Admin GitHub check: project=not-configured');
+} else {
+  const board = await projectReader(process.env)();
+  if (board?.source !== 'github') {
+    console.warn('Admin GitHub check: project=unavailable');
+  } else {
+    const published = board.sprints.some((sprint) =>
+      sprint.production?.Admin?.some((event) => event.tag),
+    );
+    const releases = board.adminHistoryUnavailable
+      ? 'unavailable'
+      : published
+        ? 'verified'
+        : 'none';
+    console.log(`Admin GitHub check: project=live, releases=${releases}`);
+  }
+}

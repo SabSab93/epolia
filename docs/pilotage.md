@@ -16,7 +16,16 @@ Le [tableau GitHub](https://github.com/users/SabSab93/projects/7) est relu à l�
 
 Le débit compte les tickets acceptés pendant la période. La tenue de l’engagement exige la liste initiale. La vélocité exige aussi des points comparables. Les seules dates GitHub ne permettent pas de reconstituer ces validations.
 
-Dans **Livraisons DORA**, choisir l’application et le sprint. L’activité GitHub mesure les PR à leur date de fusion et le délai depuis leur ouverture, week-ends compris. Les indicateurs DORA reposent sur un journal de mises en production réelles. Les tests, la DEV et les simulations ne comptent pas.
+## Vérifier une livraison
+
+Dans **Gestion de projet → Livraisons DORA**, choisir un sprint puis une application. L’Admin est sélectionné à l’ouverture. La DEV et la PROD consultent le même tableau et le même historique.
+
+- **Activité GitHub** regroupe les PR par date de fusion et mesure le délai depuis leur ouverture.
+- **Production Admin** affiche les versions stables publiées après validation de **Execute Apply**. Cliquer sur la version pour vérifier son exécution dans GitHub Actions. Le sprint dépend de l’heure de publication à Paris.
+- **Fréquence** indique la moyenne hebdomadaire des publications. **Délai** indique la médiane entre les commits et leur première publication. Si l’historique des commits est incomplet, le délai reste indisponible.
+- Les **indicateurs d’incident** nécessitent un relevé des pannes, rétablissements et correctifs. Un déploiement réussi ne prouve pas l’absence d’incident.
+
+La DEV, la PP et les simulations sont exclues. Pour le Front et le Back, les fusions sont visibles. Les mesures DORA nécessitent un journal de production vérifié pour chaque application.
 
 ## Tester Instagram
 
@@ -27,8 +36,8 @@ Avec **Marketing** ou **Accès complet**, ouvrir **Campagne Instagram**. Tester 
 <details>
 <summary>Reprendre la configuration des indicateurs</summary>
 
-- **GitHub.** Réserver `ADMIN_GITHUB_PROJECT_TOKEN` au serveur, avec le seul droit `read:project` pour un an. Pour le renouveler, vérifier la nouvelle Preview et la date affichée avant de révoquer l’ancien accès. DEV et PROD peuvent lire le même tableau avec des accès séparés.
-- **Secours.** Préparer hors du dépôt un export privé conforme à [Board](../server/src/modules/project/project.ts) avec `asOf`, `sprints` et `issues`. Vérifier les totaux et exclure les données personnelles. Compresser le JSON en gzip, encoder en base64 et réserver `ADMIN_PROJECT_SNAPSHOT` au serveur. L’historique facultatif utilise `commitment`, `acceptedAt` et `points`. N’ajouter `production` que pour les services réellement observés.
+- **GitHub.** Réserver `ADMIN_GITHUB_PROJECT_TOKEN` au serveur, avec le seul droit `read:project` pour un an. Utiliser une clé distincte par environnement. Au renouvellement, vérifier « Synchronisé avec GitHub » et la date sur le site concerné avant de révoquer l’ancien accès.
+- **Secours.** Préparer hors du dépôt un export privé conforme à [Board](../server/src/modules/project/project.models.ts) avec `asOf`, `sprints` et `issues`. Vérifier les totaux et exclure les données personnelles. Compresser le JSON en gzip, encoder en base64 et réserver `ADMIN_PROJECT_SNAPSHOT` au serveur. L’historique facultatif utilise `commitment`, `acceptedAt` et `points`. N’ajouter `production` que pour les services réellement observés.
 - **Analytics.** Le lien seul n’active aucune collecte. Après validation du consentement et de la propriété GA4, réserver `ADMIN_GA4_PROPERTY_ID`, `ADMIN_GA4_CLIENT_EMAIL` et `ADMIN_GA4_PRIVATE_KEY` au serveur avec un accès en lecture. Vérifier le refus puis une visite consentie sur la campagne définitive.
 
 </details>

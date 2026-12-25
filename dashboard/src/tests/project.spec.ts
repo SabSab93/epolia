@@ -436,3 +436,82 @@ it('keeps the sprint when switching pages and clears only the date filter', asyn
   expect(main.text()).toContain('Activité GitHub')
   expect(main.text()).toContain('Aucun journal de production')
 })
+
+it('opens verified Admin deliveries, links to the runs and respects the selected service on refresh', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const release: IDeploymentDto = {
+    id: '101',
+    tag: 'v1.0.0',
+    service: 'Admin',
+    environment: 'prod',
+    simulated: false,
+    deployedAt: '2026-12-22T11:00:00Z',
+    commits: ['2026-12-22T10:00:00Z'],
+  }
+  const current = {
+    ...sprint,
+    recordedAt: '2026-12-21T08:00:00Z',
+    production: {
+      Admin: [
+        release,
+        { ...release, id: '102', tag: 'v1.0.1' },
+        { ...release, id: '103', tag: 'v1.0.2', simulated: true },
+      ],
+      Front: [],
+    },
+  }
+  expect(dora(current, 'Admin', asOf)).toMatchObject({
+    days: 4,
+    count: 2,
+    lead: 1,
+    frequency: 3.5,
+    failure: null,
+    recovery: null,
+    rework: null,
+  })
+  expect(dora(current, 'Front', asOf).days).toBe(1)
+  let offline = false
+  mockAdmin(
+    () =>
+      Response.json({
+        ...data,
+        source: 'github',
+        adminHistoryUnavailable: offline,
+        sprints: [offline ? sprint : current, old],
+        merges: { Admin: [], Front: [] },
+      }),
+    ['PROJECT'],
+  )
+  const router = createAdminRouter(createMemoryHistory())
+  await router.push('/gestion-de-projet/livraisons')
+  await router.isReady()
+  page = mount(App, { attachTo: document.body, global: { plugins: [router] } })
+  await submitLogin(page)
+  const main = page.get('main')
+  expect(main.text()).toContain('Synchronisé avec GitHub')
+  expect(main.text()).toContain('DORA · Production Admin')
+  expect(main.text()).toContain('2 mises en production')
+  expect(main.text()).toContain('Indisponible')
+  const links = main.findAll('a[href*="/actions/runs/"]')
+  expect(links.map((link) => link.attributes('href'))).toEqual([
+    'https://github.com/SabSab93/epolia/actions/runs/102',
+    'https://github.com/SabSab93/epolia/actions/runs/101',
+  ])
+  expect(links[0].text()).toContain('v1.0.1')
+  const refresh = async () => {
+    await main
+      .findAll('button')
+      .find((button) => button.text() === 'Actualiser')!
+      .trigger('click')
+    await flushPromises()
+  }
+  offline = true
+  await refresh()
+  expect(main.text()).toContain('DORA · Production Admin')
+  expect(main.text()).toContain('Lecture des déploiements GitHub Actions impossible')
+  await main.findAll('select')[1].setValue('Front')
+  offline = false
+  await refresh()
+  expect(main.text()).toContain('DORA · Production Front')
+  expect(main.find('a[href*="/actions/runs/"]').exists()).toBe(false)
+})
