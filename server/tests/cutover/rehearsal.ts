@@ -61,14 +61,18 @@ async function signUp(
   const challenge = login.body.challenge;
   await api
     .get(team)
-    .set('Authorization', 'Bearer ' + challenge)
+    .set({ Cookie: 'epolia-admin-local=' + challenge, 'X-Epolia-Admin': '1' })
     .expect(401);
   // Use the next accepted code, never the one consumed during enrollment.
   const verified = await api
     .post('/api/admin/verify')
+    .set('X-Epolia-Admin', '1')
     .send({ challenge, code: totp.generate({ timestamp: Date.now() + 30_000 }) })
     .expect(200);
-  const auth = { Authorization: 'Bearer ' + verified.body.token };
+  const auth = {
+    Cookie: verified.headers['set-cookie'][0].split(';')[0],
+    'X-Epolia-Admin': '1',
+  };
   const session = await api.get('/api/admin/session').set(auth).expect(200);
   return { auth, password, id: session.body.id, permissions: session.body.permissions };
 }

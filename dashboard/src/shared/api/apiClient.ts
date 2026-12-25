@@ -28,17 +28,17 @@ export async function requestApi(
     accept = 'application/json',
   }: IApiRequestOptions = {},
 ): Promise<Response> {
-  const headers = new Headers({ Accept: accept })
+  const headers = new Headers({ Accept: accept, 'X-Epolia-Admin': '1' })
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (body) headers.set('Content-Type', 'application/json')
   const response = await fetch(path, {
     headers,
     method,
     body: body ? JSON.stringify(body) : undefined,
-    // Vercel checks its own cookie before the Admin API checks the bearer token.
     mode: 'same-origin',
     credentials: 'same-origin',
     cache: 'no-store',
+    keepalive: path === '/api/admin/session' && method === 'DELETE',
     redirect: 'error',
     signal,
   })

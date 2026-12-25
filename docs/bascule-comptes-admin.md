@@ -1,5 +1,11 @@
 # Comptes Admin et dossiers étudiants
 
+## Se connecter
+
+Le mot de passe et le code à six chiffres ouvrent une session de huit heures maximum dans ce navigateur. Actualiser la page ne prolonge pas ce délai. Sur un appareil partagé, clique sur **Se déconnecter** avant de partir.
+
+La DEV et la PROD ont des comptes, des droits et des sessions séparés. Une invitation ou une modification en DEV ne donne aucun accès en PROD. Si ton application d’authentification affiche encore l’ancien nom, renomme cette entrée **Epolia** sans la supprimer.
+
 ## Inviter une personne en DEV
 
 1. Vérifier que la personne peut ouvrir la [DEV protégée](https://epolia-admin-dev-sabristis-projects.vercel.app/administration/connexion). Si Vercel demande une autorisation, traiter sa demande avant l’invitation.

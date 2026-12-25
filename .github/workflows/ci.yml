@@ -9,6 +9,12 @@ on:
       commit:
         type: string
         required: true
+      target:
+        type: string
+        required: true
+    outputs:
+      site:
+        value: ${{ jobs.quality.outputs.site }}
 
 permissions:
   contents: read
@@ -16,6 +22,8 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.site.outputs.artifact-id }}
     services:
       postgres:
         image: postgres:14-alpine
@@ -47,30 +55,41 @@ jobs:
       - name: Rehearse Admin releases without publishing
         working-directory: .
         run: node --test scripts/admin-release.test.mjs
-      - name: Check and build the Admin server
+      - name: Check the server and database while installing the dashboard
         working-directory: server
+        env:
+          TEST_PG_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: |
-          npm ci
+          npm ci --prefix ../dashboard --prefer-offline --no-fund &
+          dashboard=$!
+          npm ci --prefer-offline --no-fund
           npm run prisma:generate
           npm run typecheck
           npm run lint
           npm test
           npm run build
-      - name: Verify the isolated Admin database
-        working-directory: server
-        env:
-          TEST_PG_PORT: ${{ job.services.postgres.ports['5432'] }}
-        run: bash tests/integration/database.sh
-      - run: npm ci
+          bash tests/integration/database.sh
+          wait "$dashboard"
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      # On tags, Deployment builds the dashboard in its Build Docker job.
       - name: Build dashboard
-        if: github.ref_type != 'tag'
+        env:
+          ADMIN_BUILD_TAG: ${{ inputs.commit && github.ref_name || '' }}
+          ADMIN_ENV: ${{ inputs.target }}
+          VITE_FRONT_PROD_ORIGIN: ${{ inputs.target == 'prod' && vars.VITE_FRONT_PROD_ORIGIN || '' }}
         run: |
           npm exec -- vite build
           test -s dist/index.html
+      - name: Save the dashboard for Docker and Vercel
+        if: inputs.commit != ''
+        id: site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-site-${{ github.run_attempt }}
+          path: dashboard/dist/
+          if-no-files-found: error
+          retention-days: 7
       - name: Build Storybook
         if: github.ref_type != 'tag'
         run: npm run build-storybook

@@ -1,14 +1,14 @@
+import {
+  isAdminRequest,
+  sessionCookie,
+  sessionToken,
+} from './sessionCookie.ts';
 import { verifyChallenge } from './factor.ts';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import type { PrismaClient } from '@prisma/client';
 import { verifyPassword } from './password.ts';
-import {
-  bearerToken,
-  currentSession,
-  startSession,
-  tokenHash,
-} from './session.ts';
+import { currentSession, startSession, tokenHash } from './session.ts';
 
 export function authRouter(db: PrismaClient, key: Buffer) {
   const router = Router();
@@ -54,6 +54,7 @@ export function authRouter(db: PrismaClient, key: Buffer) {
   });
 
   router.post('/verify', limit, async (req, res) => {
+    if (!isAdminRequest(req)) return res.sendStatus(403);
     const { challenge, code } = req.body ?? {};
     if (
       typeof challenge !== 'string' ||
@@ -64,22 +65,22 @@ export function authRouter(db: PrismaClient, key: Buffer) {
       return res.sendStatus(400);
     const session = await verifyChallenge(db, key, challenge, code);
     if (!session) return res.sendStatus(401);
-    return res.json(session);
+    sessionCookie(req, res, session);
+    return res.json({ expiresAt: session.expiresAt });
   });
 
   router.get('/session', async (req, res) => {
-    const user = await currentSession(
-      db,
-      bearerToken(req.headers.authorization),
-    );
+    const user = await currentSession(db, sessionToken(req));
     if (!user) return res.sendStatus(401);
     return res.json(user);
   });
 
   router.delete('/session', async (req, res) => {
-    const token = bearerToken(req.headers.authorization);
+    if (!isAdminRequest(req)) return res.sendStatus(403);
+    const token = sessionToken(req);
     if (token)
       await db.session.deleteMany({ where: { tokenHash: tokenHash(token) } });
+    sessionCookie(req, res);
     return res.sendStatus(204);
   });
 

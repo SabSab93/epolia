@@ -65,15 +65,14 @@ export function useTeamInvitations(session: AdminSessionTypes) {
     focus()
   }
   async function submit(load = false) {
-    const token = session.token()
     const change = confirmation.value
-    if (!token || busy.value || (!load && !change)) return
+    if (!session.signedIn.value || busy.value || (!load && !change)) return
     const signal = request.signal
     busy.value = true
     error.value = notice.value = ''
     try {
       if (load || !change) {
-        const data = await requestJson(endpoint, signal, { token })
+        const data = await requestJson(endpoint, signal)
         if (
           !isRecord(data) ||
           !Array.isArray(data.invitations) ||
@@ -87,14 +86,14 @@ export function useTeamInvitations(session: AdminSessionTypes) {
       }
       const { action, member, id } = change
       if (action === 'revoke') {
-        await requestApi(`${endpoint}/${id}`, signal, { token, method: 'DELETE' })
+        await requestApi(`${endpoint}/${id}`, signal, { method: 'DELETE' })
         reset()
         notice.value = 'Invitation révoquée.'
       } else {
         const data =
           action === 'create'
-            ? await requestJson(endpoint, signal, { token, body: member })
-            : await requestJson(`${endpoint}/${id}/renew`, signal, { token, method: 'POST' })
+            ? await requestJson(endpoint, signal, { body: member })
+            : await requestJson(`${endpoint}/${id}/renew`, signal, { method: 'POST' })
         if (
           !isRecord(data) ||
           !isInvitation(data.invitation) ||

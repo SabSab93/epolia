@@ -81,8 +81,7 @@ export function useProjectBoard(session: AdminSessionTypes) {
   )
   async function refresh() {
     if (loading.value || request.signal.aborted) return
-    const token = session.token()
-    if (!token || !session.allows('PROJECT')) {
+    if (!session.signedIn.value || !session.allows('PROJECT')) {
       board.value = undefined
       stopSync()
       return
@@ -92,7 +91,6 @@ export function useProjectBoard(session: AdminSessionTypes) {
       const data = await requestJson(
         '/api/admin/project',
         AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
-        { token },
       )
       if (request.signal.aborted) return
       if (

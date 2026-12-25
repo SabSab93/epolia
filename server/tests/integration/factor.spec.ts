@@ -12,7 +12,7 @@ after(disconnect);
 
 test('enrollment, concurrent verification, replay and supervised recovery', async () => {
   const key = randomBytes(32);
-  const api = request(createApp(db, key));
+  const api = request(createApp(db, key).set('trust proxy', 1));
   const email = 'factor@example.invalid';
   const password = randomUUID();
   const secret = new Secret({ size: 20 });
@@ -31,7 +31,10 @@ test('enrollment, concurrent verification, replay and supervised recovery', asyn
     (await api.post('/api/admin/login').send({ email, password }).expect(202))
       .body.challenge;
   const verify = (challenge: string, code: string) =>
-    api.post('/api/admin/verify').send({ challenge, code });
+    api
+      .post('/api/admin/verify')
+      .set('X-Epolia-Admin', '1')
+      .send({ challenge, code });
   const first = await login();
   await verify(first, invalid).expect(401);
   await verify(first, code).expect(401);
@@ -42,9 +45,17 @@ test('enrollment, concurrent verification, replay and supervised recovery', asyn
     verify(second, next),
   ]);
   assert.deepEqual(responses.map((r) => r.status).sort(), [200, 401]);
-  const token = responses.find((r) => r.status === 200)!.body.token;
+  const verified = responses.find((r) => r.status === 200)!;
+  assert.deepEqual(Object.keys(verified.body), ['expiresAt']);
+  const cookie = verified.headers['set-cookie'][0];
+  assert.match(
+    cookie,
+    /^epolia-admin-local=.*Path=\/api\/admin; Expires=.*; HttpOnly; SameSite=Strict$/,
+  );
   const profile = () =>
-    api.get('/api/admin/session').set('Authorization', 'Bearer ' + token);
+    api
+      .get('/api/admin/session')
+      .set({ Cookie: cookie.split(';')[0], 'X-Epolia-Admin': '1' });
   await profile().expect(200);
   const pending = await startSession(db, user.id, false);
   await assert.rejects(
@@ -71,6 +82,29 @@ test('enrollment, concurrent verification, replay and supervised recovery', asyn
   const newCode = new TOTP({ secret: replacement }).generate({
     timestamp: Date.now() + 30000,
   });
-  await verify(fresh.body.challenge, newCode).expect(200);
+  const hosted = {
+    Host: 'epolia.example.invalid',
+    Origin: 'https://epolia.example.invalid',
+    'X-Forwarded-Proto': 'https',
+    'Sec-Fetch-Site': 'same-origin',
+    'X-Epolia-Admin': '1',
+  };
+  const success = await verify(fresh.body.challenge, newCode)
+    .set(hosted)
+    .expect(200);
+  const secure = success.headers['set-cookie'][0];
+  assert.match(
+    secure,
+    /^__Host-epolia-admin=.*; Path=\/; Expires=.*; HttpOnly; Secure; SameSite=Strict$/,
+  );
+  assert(!secure.includes('Domain='));
+  const session = () =>
+    api
+      .get('/api/admin/session')
+      .set(hosted)
+      .set('Cookie', secure.split(';')[0]);
+  await session().expect(200);
+  await session().set('Origin', 'https://another.example.invalid').expect(401);
+  await session().set('Cookie', cookie.split(';')[0]).expect(401);
   await verify(fresh.body.challenge, newCode).expect(429);
 });

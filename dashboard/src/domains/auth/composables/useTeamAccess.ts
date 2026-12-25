@@ -59,8 +59,7 @@ export function useTeamAccess(session: AdminSessionTypes) {
   }
 
   async function update(save: boolean) {
-    const token = session.token()
-    if (!token || busy.value) return
+    if (!session.signedIn.value || busy.value) return
     if (!save && changed.value) return
     const account = current.value
     const signal = request.signal
@@ -70,7 +69,6 @@ export function useTeamAccess(session: AdminSessionTypes) {
       if (save && account) {
         const permissions = [...selection.value]
         await requestApi(`/api/admin/team/${encodeURIComponent(account.id)}/permissions`, signal, {
-          token,
           method: 'PUT',
           body: { permissions, expectedPermissions: account.permissions },
         })
@@ -80,7 +78,7 @@ export function useTeamAccess(session: AdminSessionTypes) {
         notice.value = 'Accès enregistrés pour ' + account.email + '.'
         await session.refresh()
       } else {
-        const data = await requestJson('/api/admin/team', signal, { token })
+        const data = await requestJson('/api/admin/team', signal)
         if (signal.aborted) return
         if (!isRecord(data) || !Array.isArray(data.accounts) || !data.accounts.every(isAccount))
           throw new Error('Invalid accounts')

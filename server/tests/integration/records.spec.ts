@@ -40,8 +40,8 @@ test('delegates only authorized records actions and filters business responses',
   });
   const token = (await startSession(db, account.id, true)).token;
   const auth = {
-    Authorization: 'Bearer ' + token,
-    Cookie: 'private=fixture',
+    'X-Epolia-Admin': '1',
+    Cookie: 'private=fixture; epolia-admin-local=' + token,
     'X-Role': 'FULL',
   };
   const id = randomUUID();
@@ -71,7 +71,7 @@ test('delegates only authorized records actions and filters business responses',
     async (url: string, init: RequestInit) => {
       const headers = new Headers(init.headers);
       const bearer = headers.get('Authorization') ?? '';
-      assert.notEqual(bearer, auth.Authorization);
+      assert.notEqual(bearer, 'Bearer ' + token);
       assert.equal(headers.has('Cookie'), false);
       assert.equal(headers.has('X-Role'), false);
       assert.equal(init.redirect, 'error');

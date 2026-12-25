@@ -39,6 +39,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       commit: ${{ needs.identify.outputs.commit }}
+      target: ${{ needs.identify.outputs.target }}
 
   image:
     name: Build Docker
@@ -52,23 +53,19 @@ jobs:
         with:
           ref: ${{ needs.identify.outputs.commit }}
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Download the tested dashboard
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: dashboard/package-lock.json
-      - run: npm ci
-        working-directory: dashboard
+          artifact-ids: ${{ needs.tests.outputs.site }}
+          path: dashboard/dist
+          merge-multiple: true
+          digest-mismatch: error
       - id: build
         working-directory: dashboard
         env:
           COMMIT: ${{ needs.identify.outputs.commit }}
-          ADMIN_BUILD_TAG: ${{ github.ref_name }}
-          ADMIN_ENV: ${{ needs.identify.outputs.target }}
-          VITE_FRONT_PROD_ORIGIN: ${{ needs.identify.outputs.target == 'prod' && vars.VITE_FRONT_PROD_ORIGIN || '' }}
         run: |
           test "$(git rev-parse HEAD)" = "$COMMIT"
-          npm exec -- vite build
           test -s dist/index.html
           # Only the compiled site enters the runner-local image.
           docker build --iidfile "$RUNNER_TEMP/image" --label "org.opencontainers.image.revision=$COMMIT" -f - dist <<'DOCKER'
@@ -121,7 +118,7 @@ jobs:
 
   apply:
     name: Execute Apply
-    needs: [identify, image, plan]
+    needs: [identify, tests, image, plan]
     runs-on: ubuntu-latest
     environment:
       name: ${{ needs.identify.outputs.target }}
@@ -168,9 +165,19 @@ jobs:
             checkLatestDelivery(process.env.TARGET, Number(process.env.GITHUB_RUN_NUMBER))
           '
           mkdir "$RUNNER_TEMP/admin-site"
-          git archive "$TESTED_COMMIT" -- api dashboard server vercel.json .vercelignore | tar -xf - -C "$RUNNER_TEMP/admin-site"
+          git archive "$TESTED_COMMIT" -- api server vercel.json .vercelignore | tar -xf - -C "$RUNNER_TEMP/admin-site"
           test -z "$(find "$RUNNER_TEMP/admin-site" -name '.env*' ! -name '.envtemplate' -print -quit)"
           npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-fund --no-audit vercel@69.7.0
+
+      - name: Download the tested dashboard
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.tests.outputs.site }}
+          path: ${{ runner.temp }}/admin-site/site
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Check the dashboard before authenticating
+        run: test -s "$RUNNER_TEMP/admin-site/site/index.html"
 
       - name: Authenticate for this Admin deployment
         uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0

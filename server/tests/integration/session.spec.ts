@@ -6,7 +6,7 @@ import request from 'supertest';
 import { createApp } from '../../src/app.ts';
 import { hashPassword } from '../../src/modules/auth/password.ts';
 import { startSession, tokenHash } from '../../src/modules/auth/session.ts';
-import { db, owner, disconnect } from './fixture.ts';
+import { db, owner, disconnect, sessionHeaders } from './fixture.ts';
 
 after(disconnect);
 
@@ -31,7 +31,7 @@ test('an internal password never grants access before the second factor', async 
   assert.deepEqual(Object.keys(login.body).sort(), ['challenge', 'expiresAt']);
   await api
     .get('/api/admin/session')
-    .set('Authorization', 'Bearer ' + login.body.challenge)
+    .set(sessionHeaders(login.body.challenge))
     .expect(401);
   await api
     .get('/api/admin/session')
@@ -56,8 +56,51 @@ test('logout, expiry and deactivation invalidate internal sessions', async () =>
   });
   const session = () => startSession(db, user.id, true);
   const get = (token: string) =>
-    api.get('/api/admin/session').set('Authorization', 'Bearer ' + token);
+    api.get('/api/admin/session').set(sessionHeaders(token));
   const first = await session();
+  const remaining = first.expiresAt.getTime() - Date.now();
+  assert(remaining > 8 * 3600000 - 10000 && remaining <= 8 * 3600000);
+  const headers = sessionHeaders(first.token);
+  const path = '/api/admin/session';
+  await api.post('/api/admin/verify').send({}).expect(403);
+  await api
+    .post('/api/admin/verify')
+    .set(headers)
+    .set('Origin', 'https://other.invalid')
+    .send({})
+    .expect(403);
+  await api
+    .get(path)
+    .set(headers)
+    .set('Host', 'epolia.example.invalid')
+    .expect(401);
+  await api.get(path).set('Cookie', headers.Cookie).expect(401);
+  await api
+    .get(path)
+    .set('Authorization', 'Bearer ' + first.token)
+    .expect(401);
+  await api
+    .get(path)
+    .set(headers)
+    .set('Cookie', headers.Cookie + '; ' + headers.Cookie)
+    .expect(401);
+  await api
+    .delete(path)
+    .set(headers)
+    .set('Origin', 'https://other.invalid')
+    .expect(403);
+  await api
+    .delete(path)
+    .set(headers)
+    .set('Sec-Fetch-Site', 'same-site')
+    .expect(403);
+  await api.delete(path).set('Cookie', headers.Cookie).expect(403);
+  await api
+    .get(path)
+    .set(headers)
+    .set('Host', 'localhost:5174')
+    .set('Origin', 'http://localhost:5174')
+    .expect(200);
   const publicDb = new URL(process.env.ADMIN_DATABASE_URL!);
   function recoverPublicAccount(value: 'reset' | 'public-only') {
     execFileSync(
@@ -84,6 +127,7 @@ test('logout, expiry and deactivation invalidate internal sessions', async () =>
   }
   recoverPublicAccount('reset');
   const profile = await get(first.token).expect(200);
+  assert.equal(profile.body.expiresAt, first.expiresAt.toISOString());
   assert.equal(
     (await db.account.findUniqueOrThrow({ where: { id: user.id } }))
       .passwordHash,
@@ -98,7 +142,11 @@ test('logout, expiry and deactivation invalidate internal sessions', async () =>
   ]);
   await api
     .delete('/api/admin/session')
-    .set('Authorization', 'Bearer ' + first.token)
+    .set(sessionHeaders(first.token))
+    .expect(
+      'Set-Cookie',
+      /epolia-admin-local=;.*Expires=Thu, 01 Jan 1970.*HttpOnly/,
+    )
     .expect(204);
   await get(first.token).expect(401);
   const expired = await session();

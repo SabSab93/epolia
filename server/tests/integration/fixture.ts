@@ -13,3 +13,7 @@ export const db = createPrismaClient(process.env.ADMIN_DATABASE_URL ?? '');
 export async function disconnect() {
   await Promise.all([db.$disconnect(), owner.$disconnect()]);
 }
+
+export function sessionHeaders(token: string) {
+  return { Cookie: 'epolia-admin-local=' + token, 'X-Epolia-Admin': '1' };
+}

@@ -2,7 +2,8 @@ import { instagramReport } from '../marketing/instagram.ts';
 import type { ProjectReader } from '../project/project.ts';
 import { Router, type RequestHandler } from 'express';
 import { Permission, type PrismaClient } from '@prisma/client';
-import { bearerToken, currentSession } from './session.ts';
+import { sessionToken } from './sessionCookie.ts';
+import { currentSession } from './session.ts';
 import { validPermissions } from './permissions.ts';
 import { teamInvitations } from './invitations.routes.ts';
 import {
@@ -19,10 +20,7 @@ export function accessRouter(
   const router = Router();
   function requirePermission(permission: Permission): RequestHandler {
     return async (req, res, next) => {
-      const account = await currentSession(
-        db,
-        bearerToken(req.headers.authorization),
-      );
+      const account = await currentSession(db, sessionToken(req));
       if (!account) return res.sendStatus(401);
       if (
         !account.permissions.includes('FULL') &&
@@ -100,10 +98,7 @@ export function accessRouter(
     const status = await db.$transaction(async (tx) => {
       // Serialize changes and recheck the caller after waiting for any other editor.
       await tx.$executeRaw`LOCK TABLE admin.permissions IN SHARE ROW EXCLUSIVE MODE`;
-      const editor = await currentSession(
-        tx,
-        bearerToken(req.headers.authorization),
-      );
+      const editor = await currentSession(tx, sessionToken(req));
       if (!editor) return 401;
       if (!editor.permissions.includes('FULL')) return 403;
       const target = await tx.account.findUnique({
