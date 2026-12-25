@@ -100,8 +100,6 @@ const result = JSON.parse(
       "releaseTag=" + tag,
       "--build-env",
       "ADMIN_BUILD_TAG=" + tag,
-      "--build-env",
-      "ADMIN_COMMIT=" + commit,
     ],
     resolve(env.RUNNER_TEMP, "admin-site"),
   ),

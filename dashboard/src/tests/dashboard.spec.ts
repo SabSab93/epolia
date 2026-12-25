@@ -26,14 +26,22 @@ async function openPage(path = '/', history = createMemoryHistory()) {
 }
 
 describe('Tableau de bord', () => {
-  it('displays the Admin build at the bottom of the navigation without an extra link', async () => {
+  it('shows only the package version at the bottom of the menu', async () => {
     const { page } = await openPage()
-    expect(page.get('aside > :last-child').text()).toContain(
-      'Version Admin ' + import.meta.env.ADMIN_RELEASE,
-    )
-    expect(releaseLabel('1.2.3', 'dev', 'dev-v1.2.3-rc0')).toBe('DEV · dev-v1.2.3-rc0')
-    expect(releaseLabel('1.2.3', 'prod', 'v1.2.3')).toBe('PROD · v1.2.3')
-    expect(releaseLabel('1.2.3', 'dev', '', 'b'.repeat(40))).toBe('DEV · 1.2.3 · bbbbbbb')
+    const footer = page.get('aside > :last-child')
+    expect(footer.get('.sr-only').text()).toBe('Version Admin')
+    expect(footer.text()).toMatch(/^Version Admin v\d+\.\d+\.\d+$/)
+  })
+
+  it('keeps the same short version across local, DEV and PROD builds', () => {
+    expect(releaseLabel('1.2.3')).toBe('v1.2.3')
+    expect(releaseLabel('1.2.3', 'dev')).toBe('v1.2.3')
+    expect(releaseLabel('1.2.3', 'dev', 'dev-v1.2.3-rc1')).toBe('v1.2.3')
+    expect(releaseLabel('1.2.3', 'prod', 'v1.2.3')).toBe('v1.2.3')
+  })
+
+  it('still rejects a tag for a different version or environment', () => {
+    expect(() => releaseLabel('1.2.3', 'dev', 'dev-v1.2.4-rc1')).toThrow()
     expect(() => releaseLabel('1.2.3', 'dev', 'v1.2.3')).toThrow()
     expect(() => releaseLabel('1.2.3', 'prod', 'dev-v1.2.3-rc0')).toThrow()
     expect(() => releaseLabel('1.2.3', 'prod', 'v1.2.4')).toThrow()

@@ -1,4 +1,4 @@
-export function releaseLabel(version: string, target = 'local', tag = '', commit = '') {
+export function releaseLabel(version: string, target = 'local', tag = '') {
   if (tag) {
     const valid =
       target === 'dev'
@@ -7,9 +7,6 @@ export function releaseLabel(version: string, target = 'local', tag = '', commit
           ? /^v(\d+\.\d+\.\d+)$/
           : undefined
     if (valid?.exec(tag)?.[1] !== version) throw new Error('Unexpected Admin tag or environment')
-    return target.toUpperCase() + ' · ' + tag
   }
-  const short = /^[a-f0-9]{40}$/.test(commit) ? ' · ' + commit.slice(0, 7) : ''
-  const environment = target === 'dev' || target === 'prod' ? target.toUpperCase() : 'Local'
-  return environment + ' · ' + version + short
+  return 'v' + version
 }
