@@ -8,8 +8,18 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   }
 
   const target = env.ADMIN_ENV ?? 'local';
-  if (!['local', 'dev'].includes(target)) {
+  if (!['local', 'dev', 'prod'].includes(target)) {
     throw new Error('Invalid ADMIN_ENV');
+  }
+  // Production has no student API yet. Never fall back to the DEV service.
+  if (target === 'prod') {
+    if (
+      env.BUSINESS_API_URL !== undefined ||
+      env.ADMIN_RECORDS_PRIVATE_KEY !== undefined
+    ) {
+      throw new Error('Student records are disabled in production');
+    }
+    return { port: Number(port), target, businessApi: undefined };
   }
   const businessApi = target === 'local' ? localApi : devApi;
   if (

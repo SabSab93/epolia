@@ -83,12 +83,18 @@ export function rollbackCommits(target) {
   assert.fail("Two distinct successful Admin deliveries are required");
 }
 
+// The workflow embedded in earlier DEV tags calls this entry point on retry.
 export function checkLatestDev(runNumber) {
+  checkLatestDelivery("dev", runNumber);
+}
+
+export function checkLatestDelivery(target, runNumber) {
+  assert(target === "dev" || target === "prod");
   assert(Number.isSafeInteger(runNumber) && runNumber > 0);
-  for (const run of recent("dev")) {
+  for (const run of recent(target)) {
     assert(
       Number.isSafeInteger(run.run_number) && run.run_number < runNumber,
-      "This or a newer Admin DEV run already succeeded",
+      "This or a newer Admin run already succeeded",
     );
   }
 }

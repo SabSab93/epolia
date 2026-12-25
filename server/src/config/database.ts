@@ -33,9 +33,11 @@ export function adminDatabaseUrl(
     return value;
   }
   const db = URL.parse(value);
-  const ref = env.ADMIN_SUPABASE_REF;
+  const production = env.ADMIN_ENV === 'prod';
+  const ref = production ? env.ADMIN_PROD_SUPABASE_REF : env.ADMIN_SUPABASE_REF;
   if (
-    env.ADMIN_ENV !== 'dev' ||
+    (!production && env.ADMIN_ENV !== 'dev') ||
+    (production ? env.ADMIN_SUPABASE_REF : env.ADMIN_PROD_SUPABASE_REF) ||
     !ref ||
     !/^[a-z0-9]{20}$/.test(ref) ||
     !db ||
@@ -48,7 +50,11 @@ export function adminDatabaseUrl(
     db.search !== '?schema=admin&sslmode=verify-full' ||
     db.hash
   ) {
-    throw new Error('Invalid Admin DEV database or role');
+    throw new Error(
+      production
+        ? 'Invalid Admin PROD database or role'
+        : 'Invalid Admin DEV database or role',
+    );
   }
   db.searchParams.set('sslrootcert', certificate);
   return db.href;

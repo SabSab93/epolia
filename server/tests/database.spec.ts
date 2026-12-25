@@ -68,3 +68,36 @@ test('DEV cannot start without authentication or with migration credentials', ()
     /runtime connection/,
   );
 });
+
+test('PROD requires its own reference, runtime role and factor key', () => {
+  const prodRef = 'p'.repeat(20);
+  const prod = { ADMIN_ENV: 'prod', ADMIN_PROD_SUPABASE_REF: prodRef };
+  const url = runtime.replace(ref, prodRef);
+  assert.equal(
+    new URL(adminDatabaseUrl(url, 'admin_runtime', prod)).username,
+    'admin_runtime.' + prodRef,
+  );
+  for (const invalid of [
+    runtime,
+    migration,
+    url.replace('verify-full', 'disable'),
+  ]) {
+    assert.throws(() => adminDatabaseUrl(invalid, 'admin_runtime', prod));
+  }
+  assert.throws(() =>
+    adminDatabaseUrl(url, 'admin_runtime', { ...env, ...prod }),
+  );
+  assert.throws(() =>
+    adminDatabaseUrl(runtime, 'admin_runtime', { ...prod, ...env }),
+  );
+  assert.throws(() => createServerApp(prod), /runtime connection/);
+  const config = { ...prod, ADMIN_DATABASE_URL: url };
+  assert.throws(() => createServerApp(config), /ADMIN_FACTOR_KEY/);
+  assert.throws(
+    () => createServerApp({ ...config, ADMIN_MIGRATION_URL: migration }),
+    /runtime connection/,
+  );
+  assert.doesNotThrow(() =>
+    createServerApp({ ...config, ADMIN_FACTOR_KEY: 'f'.repeat(64) }),
+  );
+});

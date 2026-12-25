@@ -1,7 +1,8 @@
 import { createServerApp } from '../server/dist/runtime.js'
 
-if (process.env.VERCEL_ENV !== 'preview' || process.env.ADMIN_ENV !== 'dev') {
-  throw new Error('Expected the Admin DEV preview')
-}
+const { VERCEL_ENV, ADMIN_ENV } = process.env
+const dev = VERCEL_ENV === 'preview' && ADMIN_ENV === 'dev'
+const prod = VERCEL_ENV === 'production' && ADMIN_ENV === 'prod'
+if (!dev && !prod) throw new Error('Unexpected Admin deployment environment')
 
 export default createServerApp(process.env)

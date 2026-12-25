@@ -23,9 +23,26 @@ test('invalid configuration fails without exposing its contents', () => {
   for (const PORT of ['', '0', '-1', '65536', '3000x']) {
     assert.throws(() => readConfig({ PORT }), /Invalid PORT/);
   }
-  assert.throws(() => readConfig({ ADMIN_ENV: 'prod' }), /Invalid ADMIN_ENV/);
+  assert.throws(
+    () => readConfig({ ADMIN_ENV: 'production' }),
+    /Invalid ADMIN_ENV/,
+  );
   assert.throws(
     () => readConfig({ ADMIN_ENV: 'dev', BUSINESS_API_URL: 'sensitive' }),
     { message: 'Invalid BUSINESS_API_URL for this environment' },
   );
+});
+
+test('PROD cannot contact the DEV student API even with a signing key', () => {
+  const env = { ADMIN_ENV: 'prod' };
+  assert.equal(readConfig(env).businessApi, undefined);
+  for (const extra of [
+    { BUSINESS_API_URL: 'https://epolia-api-dev.onrender.com' },
+    { ADMIN_RECORDS_PRIVATE_KEY: 'secret' },
+  ]) {
+    assert.throws(
+      () => readConfig({ ...env, ...extra }),
+      /records are disabled/,
+    );
+  }
 });

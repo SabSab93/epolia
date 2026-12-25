@@ -54,7 +54,7 @@ Pour un premier lancement local, copier [server/.envtemplate](../server/.envtemp
 
 Le serveur écoute sur `127.0.0.1`, port `3001` par défaut. Pour changer le port, définir `PORT` dans `server/.env`. Ne placer aucune donnée confidentielle dans le client Vue.
 
-`ADMIN_ENV` vaut `local` par défaut. L’API métier locale est `http://127.0.0.1:3000`. La valeur `dev` désigne l’API métier DEV sur Render. Une cible `BUSINESS_API_URL` contradictoire empêche le démarrage. La PROD reste simulée.
+`ADMIN_ENV` vaut `local` par défaut. L’API métier locale est `http://127.0.0.1:3000`. La valeur `dev` désigne l’API métier DEV sur Render. Une cible `BUSINESS_API_URL` contradictoire empêche le démarrage. En PROD, le serveur utilise sa propre base Supabase. L’accès aux dossiers étudiants reste fermé.
 
 ## Vérifier la modification
 
@@ -88,7 +88,7 @@ Vercel construit Vue et Express depuis la racine du dépôt. `api/handler.mjs` a
 - **Certificat** — les deux connexions vérifient le nom du serveur et le certificat public [Supabase Root 2021 CA](../server/prisma/supabase-ca.crt). Pour le renouveler avant le 26 avril 2031, vérifier le certificat fourni dans Supabase → Database → Settings → SSL configuration.
 - **Secrets** — garder les fichiers privés hors de Git et de Vercel. Ne jamais utiliser un préfixe `VITE_` pour une clé, une URL PostgreSQL ou un accès au serveur. Réserver les données de test jetables aux tests locaux.
 
-En cas d’erreur, vérifier la cible et la connexion dans le tableau de bord Supabase. Si le projet gratuit est en pause, le relancer avant de tester. Une réponse 401 de l’API sans session est attendue. Une page de connexion Vercel indique que la protection du site doit d’abord être franchie. Le [guide des livraisons](../DEPLOIEMENTS.md#livrer-une-version-admin) distingue l’hébergement DEV de la simulation par tag.
+En cas d’erreur, vérifier la cible et la connexion dans le tableau de bord Supabase. Si le projet gratuit est en pause, le relancer avant de tester. Une réponse 401 de l’API sans session est attendue. Une page de connexion Vercel indique que la protection du site doit d’abord être franchie. Le [guide des livraisons](../DEPLOIEMENTS.md#livrer-une-version-admin) décrit les publications DEV et PROD par tag.
 
 ## Sessions internes
 
