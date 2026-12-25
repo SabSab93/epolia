@@ -1,76 +1,18 @@
 import { gunzipSync } from 'node:zlib';
 
-const services = ['Front', 'Back', 'Admin'] as const;
-interface Deployment {
-  id: string;
-  service: string;
-  environment: string;
-  simulated: boolean;
-  deployedAt: string;
-  commits?: string[];
-  failed?: boolean;
-  restoredAt?: string;
-  rework?: boolean;
-}
-interface Iteration {
-  recordedAt?: string;
-  commitment?: string[];
-  production?: Partial<Record<(typeof services)[number], Deployment[]>>;
-  title: string;
-  startDate: string;
-  duration: number;
-}
-interface Issue {
-  id: string;
-  title: string;
-  url: string;
-  createdAt: string;
-  closedAt: string | null;
-}
-interface Ticket extends Issue {
-  excluded?: boolean;
-  acceptanceAsOf?: string;
-  acceptedAt?: string | null;
-  points?: number;
-  sprint: string;
-  status: string | null;
-  parent: boolean;
-}
-interface Board {
-  merges?: Partial<Record<Service, Merge[]>>;
-  asOf: string;
-  sprints: Iteration[];
-  issues: Ticket[];
-}
-interface Page {
-  errors?: unknown;
-  data?: {
-    user: {
-      projectV2: {
-        field: {
-          configuration: {
-            iterations: Iteration[];
-            completedIterations: Iteration[];
-          };
-        };
-        items: {
-          pageInfo: { hasNextPage: boolean; endCursor: string | null };
-          nodes: {
-            content:
-              | (Issue & {
-                  __typename: string;
-                  stateReason?: string | null;
-                  subIssues: { totalCount: number };
-                })
-              | null;
-            sprint: { title: string } | null;
-            status: { name: string } | null;
-          }[];
-        };
-      };
-    };
-  };
-}
+import {
+  services,
+  type Board,
+  type Deployment,
+  type Iteration,
+  type Merge,
+  type Page,
+  type PageInfo,
+  type Post,
+  type Service,
+  type Ticket,
+} from './project.models.ts';
+import { adminReleases, addReleases } from './production.ts';
 
 const query =
   'query($after: String) { user(login:"SabSab93") { projectV2(number:7) {' +
@@ -253,9 +195,6 @@ async function readIssues(post: Post) {
   }
   throw Error('Incomplete pagination');
 }
-type PageInfo = { hasNextPage: boolean; endCursor: string | null };
-type Service = (typeof services)[number];
-type Merge = { createdAt: string; mergedAt: string };
 const repositories = {
   Front: 'epolia-front',
   Back: 'epolia-back',
@@ -269,11 +208,6 @@ const mergedQuery = `query($name: String!, $after: String) {
   }
  }
 }`;
-type Post = (
-  query: string,
-  variables: Record<string, string | null>,
-) => Promise<unknown>;
-
 async function merges(post: Post, service: Service) {
   const merged = new Map<string, Merge>();
   let after: string | null = null;
@@ -323,10 +257,12 @@ async function githubBoard(token: string, send: typeof fetch, archive?: Board) {
     if (result.errors || !result.data) throw Error('Incomplete response');
     return result.data;
   };
-  const board = await readIssues(post);
+  // A missing Actions history must not prevent the project and PR data from loading.
+  const issues = readIssues(post);
+  const deliveries = adminReleases(token, send, signal).catch(() => undefined);
   // A missing repository never turns into a zero or removes the sprint board.
   const history: Board['merges'] = {};
-  await Promise.all(
+  const pullRequests = Promise.all(
     services.map(async (service) => {
       try {
         history[service] = await merges(post, service);
@@ -335,6 +271,11 @@ async function githubBoard(token: string, send: typeof fetch, archive?: Board) {
       }
     }),
   );
+  const [board, releases] = await Promise.all([
+    issues,
+    deliveries,
+    pullRequests,
+  ]);
   const evidence = new Map(
     archive?.issues.map((ticket) => [ticket.id, ticket]),
   );
@@ -366,7 +307,8 @@ async function githubBoard(token: string, send: typeof fetch, archive?: Board) {
     }
     if (recorded?.commitment) sprint.commitment = recorded.commitment;
   }
-  return { ...board, merges: history };
+  if (releases) addReleases(board, releases);
+  return { ...board, merges: history, adminHistoryUnavailable: !releases };
 }
 
 function readArchive(snapshot?: string) {

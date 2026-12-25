@@ -46,12 +46,39 @@
         role="status"
         class="rounded-epolia bg-epolia-apricot p-epolia-sm"
       >
-        Aucun journal de production vérifié pour cette période. La DEV, la PP et les simulations
-        sont exclues.
+        <template v-if="service === 'Admin' && board.adminHistoryUnavailable">
+          Lecture des déploiements GitHub Actions impossible. Réessaie avec Actualiser.
+        </template>
+        <template v-else>
+          Aucun journal de production vérifié pour cette période. La DEV, la PP et les simulations
+          sont exclues.
+        </template>
       </p>
       <p v-else role="status">
-        Journal de production du {{ formatStamp(sprint.recordedAt ?? board.asOf) }} (Paris) ·
-        {{ values.count }} déploiement(s) sur {{ values.days }} jour(s) observé(s).
+        {{ values.count }}
+        {{ values.count === 1 ? 'mise' : 'mises' }} en production sur {{ values.days }}
+        {{ values.days === 1 ? 'jour' : 'jours' }} au {{ formatStamp(log.asOf) }} (Paris).
+      </p>
+      <p v-if="releases.length">
+        GitHub Actions · {{ releases.length }} sur {{ values.count }}
+        <span v-if="releases.length !== values.count">
+          · Complément issu du journal de production</span
+        >
+      </p>
+      <ul v-if="releases.length" class="flex flex-wrap gap-epolia-md">
+        <li v-for="release in releases" :key="release.id">
+          <a
+            :href="'https://github.com/SabSab93/epolia/actions/runs/' + release.id"
+            class="inline-flex min-h-epolia-2xl items-center text-epolia-primary underline"
+            >{{ release.tag }} · {{ formatStamp(release.deployedAt) }}</a
+          >
+        </li>
+      </ul>
+      <p
+        v-if="releases.length && values.failure === null"
+        class="text-sm text-epolia-text-secondary"
+      >
+        Les indicateurs liés aux incidents nécessitent un suivi des pannes et des rétablissements.
       </p>
     </template>
     <template v-if="hasData">
@@ -107,17 +134,20 @@ import {
   lastDay,
   dora,
   mergeStats,
-  services,
+  productionLog,
   type IProjectDto,
   type ISprintDto,
   type ServiceTypes,
 } from '@/domains/project/metrics'
+import { services } from '@/domains/project/models/project.models'
 import { formatStamp } from '@/domains/project/composables/useProjectBoard'
 import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 import MetricSeries from '@/domains/project/components/MetricSeries.vue'
 const { sprint, board } = defineProps<{ sprint: ISprintDto; board: IProjectDto }>()
-const service = ref<ServiceTypes>('Front')
+const service = ref<ServiceTypes>('Admin')
+const log = computed(() => productionLog(sprint, service.value, board.asOf))
+const releases = computed(() => log.value.prod.filter((event) => event.tag).toReversed())
 const rows = computed(() =>
   board.sprints.map((period) => {
     const now = day(board.asOf)

@@ -24,7 +24,7 @@
             board.stale
               ? 'Relevé de secours'
               : board.source === 'github'
-                ? 'GitHub'
+                ? 'Synchronisé avec GitHub'
                 : 'Relevé GitHub manuel'
           }}
           · <time :datetime="board.asOf">{{ formatStamp(board.asOf) }}</time> (Paris)
@@ -112,7 +112,8 @@
           <summary class="cursor-pointer py-epolia-md font-semibold">
             Débit, engagement et vélocité de l’équipe
           </summary>
-          <dl class="grid gap-epolia-md pb-epolia-md lg:grid-cols-3">
+          <p v-if="active.beforeStart" class="pb-epolia-md">Sprint à venir.</p>
+          <dl v-else class="grid gap-epolia-md pb-epolia-md lg:grid-cols-3">
             <div>
               <dt>Tickets acceptés sur la période</dt>
               <dd class="font-bold">{{ active.throughput ?? 'Indisponible' }}</dd>

@@ -10,9 +10,11 @@
         :class="{ 'font-bold': row.title === choice }"
       >
         <span>{{ row.title }}{{ row.current ? ' · en cours' : '' }}</span>
-        <span>{{
-          row.future ? 'À venir' : row.value === null ? '—' : format(row.value) + ' ' + unit
-        }}</span>
+        <span v-if="row.future">À venir</span>
+        <span v-else-if="row.value === null">
+          <span aria-hidden="true">—</span><span class="sr-only">Indisponible</span>
+        </span>
+        <span v-else>{{ format(row.value) }} {{ unit }}</span>
         <div
           aria-hidden="true"
           class="col-span-2 h-epolia-sm rounded-epolia bg-epolia-secondary-active"

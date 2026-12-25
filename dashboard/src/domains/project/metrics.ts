@@ -1,46 +1,16 @@
-export interface ITicketDto {
-  id: string
-  title: string
-  url: string
-  sprint: string
-  status: string | null
-  parent: boolean
-  createdAt: string
-  closedAt: string | null
-  excluded?: boolean
-  acceptanceAsOf?: string
-  acceptedAt?: string | null
-  points?: number
-}
-export interface ISprintDto {
-  title: string
-  startDate: string
-  duration: number
-  commitment?: string[]
-  recordedAt?: string
-  production?: Partial<Record<ServiceTypes, IDeploymentDto[]>>
-}
-export interface IProjectDto {
-  asOf: string
-  stale: boolean
-  source: 'github' | 'snapshot'
-  merges?: Partial<Record<ServiceTypes, { createdAt: string; mergedAt: string }[]>>
-  sprints: ISprintDto[]
-  issues: ITicketDto[]
-}
-export const services = ['Front', 'Back', 'Admin'] as const
-export type ServiceTypes = (typeof services)[number]
-export interface IDeploymentDto {
-  id: string
-  service: ServiceTypes
-  environment: string
-  simulated: boolean
-  deployedAt: string
-  commits?: string[]
-  failed?: boolean
-  restoredAt?: string
-  rework?: boolean
-}
+import type {
+  IProjectDto,
+  ISprintDto,
+  ITicketDto,
+  ServiceTypes,
+} from '@/domains/project/models/project.models'
+export type {
+  IProjectDto,
+  ISprintDto,
+  ITicketDto,
+  IDeploymentDto,
+  ServiceTypes,
+} from '@/domains/project/models/project.models'
 
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' })
 export function day(instant: string) {
@@ -133,8 +103,9 @@ function median(values: number[]) {
   const middle = Math.floor(sorted.length / 2)
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
-export function dora(sprint: ISprintDto, service: ServiceTypes, asOf: string) {
-  if (sprint.recordedAt && Date.parse(sprint.recordedAt) < Date.parse(asOf))
+export function productionLog(sprint: ISprintDto, service: ServiceTypes, asOf: string) {
+  const hasLiveData = sprint.production?.[service]?.some((event) => event.tag)
+  if (!hasLiveData && sprint.recordedAt && Date.parse(sprint.recordedAt) < Date.parse(asOf))
     asOf = sprint.recordedAt
   const days = Math.max(
     0,
@@ -160,6 +131,11 @@ export function dora(sprint: ISprintDto, service: ServiceTypes, asOf: string) {
     ).values(),
   ]
   const observed = records && (records.length === 0 || prod.length > 0)
+  return { prod, days, observed, asOf }
+}
+
+export function dora(sprint: ISprintDto, service: ServiceTypes, reading: string) {
+  const { prod, days, observed, asOf } = productionLog(sprint, service, reading)
   const failures = prod.filter((event) => event.failed)
   const rate = (key: 'failed' | 'rework') =>
     prod.length && prod.every((event) => typeof event[key] === 'boolean')
