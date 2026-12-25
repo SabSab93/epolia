@@ -57,7 +57,7 @@ else process.exit(1)
   previous = git('rev-parse', 'HEAD')
   git('commit', '--allow-empty', '-qm', 'Dashboard')
   commit = git('rev-parse', 'HEAD')
-  git('update-ref', 'refs/remotes/origin/main', commit)
+  git('update-ref', 'refs/remotes/origin/main', previous)
   for (const name of ['dev-v1.0.2-rc0', 'pp-v1.0.2-rc0', 'v1.0.2', 'v0.2.0', 'v1.0.2-rc1'])
     git('tag', name)
   writeFileSync(join(cwd, 'server/prisma/migrations/new.sql'), '-- new migration')
@@ -111,10 +111,34 @@ function expectTarget(tag: string, target: string) {
   expect(readFileSync(join(cwd, 'out'), 'utf8')).toContain('target=' + target + '\n')
 }
 
-it('runs DEV automatically', () => {
-  const tag = 'dev-v1.0.2-rc0'
-  expectTarget(tag, 'dev')
-  expect(run('apply', tag, { APPROVED_PLAN: plan(tag) }).status).toBe(0)
+it.each(['main', 'release/v1.0.2', 'feature/example'])(
+  'runs DEV automatically from %s even if the branch moves',
+  (branch) => {
+    const ref = 'refs/remotes/origin/' + branch
+    const tag = 'dev-v1.0.2-rc0'
+    git('update-ref', ref, commit)
+    try {
+      expectTarget(tag, 'dev')
+      const approved = plan(tag)
+      git('update-ref', ref, changed)
+      expect(run('apply', tag, { APPROVED_PLAN: approved }).status).toBe(0)
+    } finally {
+      git('update-ref', ref, previous)
+    }
+  },
+)
+it('accepts a protected stable tag from a feature branch but rejects a moved tag', () => {
+  git('update-ref', 'refs/remotes/origin/feature/example', commit)
+  const tag = 'v1.0.2'
+  const approved = plan(tag)
+  git('update-ref', 'refs/tags/' + tag, changed)
+  try {
+    expect(run('apply', tag, { APPROVED_PLAN: approved, PROD_APPROVED: 'true' }).stderr).toContain(
+      'Tag changed',
+    )
+  } finally {
+    git('update-ref', 'refs/tags/' + tag, commit)
+  }
 })
 it('requires approval for a stable tag and verifies the plan on retry', () => {
   const tag = 'v1.0.2'

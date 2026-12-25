@@ -33,40 +33,8 @@ assert(
     [object, commit].includes(event.after),
   "Tag changed",
 );
-assert(
-  git(
-    "for-each-ref",
-    "--count=1",
-    "--contains=" + commit,
-    "refs/remotes/origin/",
-  ),
-  "Push the branch first",
-);
-if (target === "dev") {
-  assert(env.GITHUB_REF_PROTECTED === "true", "Expected a protected DEV tag");
-  assert.equal(
-    git("rev-parse", "refs/remotes/origin/main"),
-    commit,
-    "Tag the tested main revision",
-  );
-}
-if (target === "prod") {
-  assert(
-    env.GITHUB_REF_PROTECTED === "true",
-    "Expected a protected stable tag",
-  );
-  const tips = git(
-    "for-each-ref",
-    "--format=%(refname)",
-    "--points-at=" + commit,
-    "refs/remotes/origin/",
-  ).split("\n");
-  assert(
-    tips.includes("refs/remotes/origin/main") ||
-      tips.includes("refs/remotes/origin/release/" + tag),
-    "Expected the tip of main or the matching release branch",
-  );
-}
+// The protected tag pins the revision, even if its source branch moves.
+assert(env.GITHUB_REF_PROTECTED === "true", "Expected a protected Admin tag");
 const pkg = JSON.parse(git("show", commit + ":dashboard/package.json"));
 const lock = JSON.parse(git("show", commit + ":dashboard/package-lock.json"));
 assert(

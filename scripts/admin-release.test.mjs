@@ -65,8 +65,13 @@ function fixture(t, tag = dev) {
     "git",
     `
 case "$1" in
- show-ref|rev-parse) echo "${commit}" ;;
- for-each-ref) echo refs/remotes/origin/main ;;
+ show-ref) echo "${commit}" ;;
+ rev-parse)
+   case "$2" in
+     refs/remotes/*) exit 2 ;;
+     refs/tags/*) echo "\${PUBLISH_COMMIT:-${commit}}" ;;
+     *) echo "${commit}" ;;
+   esac ;;
  show)
    case "$2" in
      "${commit}:server/package.json") echo "$SERVER_PACKAGE" ;;
@@ -75,7 +80,6 @@ case "$1" in
      *) exit 2 ;;
    esac ;;
  diff) test -z "\${MIGRATIONS:-}" ;;
- merge-base) exit 0 ;;
  *) exit 2 ;;
 esac`,
   );
@@ -124,7 +128,7 @@ esac`,
   return { run, release, read, plan };
 }
 
-test("DEV rechecks the plan and updates only the protected Admin alias", (t) => {
+test("DEV publishes the checked tag without relying on a branch or the previous branch history", (t) => {
   const { release, plan, run, read } = fixture(t);
   const approved = plan();
   release("apply", { ...approved, GITHUB_RUN_ATTEMPT: "2" }, false);
@@ -180,6 +184,7 @@ test("unsafe targets, unsigned context, public access and changed migrations sto
     { GITHUB_EVENT_NAME: "pull_request" },
     { PUBLIC: "1" },
     { MIGRATIONS: "1" },
+    { PUBLISH_COMMIT: previous },
   ])
     run(["scripts/publish-admin.mjs"], entry, false);
   assert.doesNotMatch(read("calls"), /^deploy|^alias/m);
