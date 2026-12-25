@@ -5,6 +5,9 @@ on:
   push:
     tags: ['dev-v*', 'v*']
 
+env:
+  ADMIN_PROD_DOMAIN: epolia-admin.vercel.app
+
 permissions:
   contents: read
 
@@ -146,7 +149,7 @@ jobs:
           [[ "$reviewer" == "SabSab93" ]] || exit 1
           echo 'PROD_APPROVED=true' >> "$GITHUB_ENV"
       - id: apply
-        name: Verify the plan again (production stays simulated)
+        name: Verify the approved version, images and plan
         env:
           SERVER_IMAGE: ${{ needs.image.outputs.server }}
           BUILD_IMAGE: ${{ needs.image.outputs.image }}
@@ -155,29 +158,27 @@ jobs:
         run: node scripts/admin-release.mjs apply
 
       - name: Prepare the verified Admin revision and Vercel CLI
-        if: &publish-dev needs.identify.outputs.target == 'dev'
         env:
           TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
           GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ needs.identify.outputs.target }}
         run: |
           node --input-type=module -e '
-            import { checkLatestDev } from "./scripts/admin-history.mjs"
-            checkLatestDev(Number(process.env.GITHUB_RUN_NUMBER))
+            import { checkLatestDelivery } from "./scripts/admin-history.mjs"
+            checkLatestDelivery(process.env.TARGET, Number(process.env.GITHUB_RUN_NUMBER))
           '
           mkdir "$RUNNER_TEMP/admin-site"
           git archive "$TESTED_COMMIT" -- api dashboard server vercel.json .vercelignore | tar -xf - -C "$RUNNER_TEMP/admin-site"
           test -z "$(find "$RUNNER_TEMP/admin-site" -name '.env*' ! -name '.envtemplate' -print -quit)"
           npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-fund --no-audit vercel@69.7.0
 
-      - name: Authenticate for this Admin DEV deployment
-        if: *publish-dev
+      - name: Authenticate for this Admin deployment
         uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
         with:
           team: ${{ vars.VERCEL_ORG_ID }}
           audience: https://github.com/SabSab93
 
-      - name: Publish the protected Admin DEV preview and verify its alias
-        if: *publish-dev
+      - name: Publish the verified Admin version to the selected environment
         env:
           TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
           TARGET: ${{ needs.identify.outputs.target }}
@@ -190,4 +191,4 @@ jobs:
       - name: Admin server / ${{ steps.apply.outputs.server }}
         run: echo "Record the compatible server image."
       - name: Delivered ${{ github.ref_name }} / ${{ steps.apply.outputs.receipt }}
-        run: echo "Record the verified build for a manual rollback rehearsal."
+        run: echo "Record the verified Admin deployment."

@@ -49,7 +49,7 @@ export function useInvitationActivation() {
     } else if (error instanceof ApiError && error.status === 429) {
       feedback.value = 'Trop de tentatives. Réessayez dans une minute.'
     } else {
-      feedback.value = 'Vérification indisponible. Vérifiez votre accès à la DEV et réessayez.'
+      feedback.value = 'Vérification indisponible. Vérifiez votre connexion et réessayez.'
     }
   }
   async function load() {

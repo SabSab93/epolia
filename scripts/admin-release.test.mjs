@@ -15,7 +15,8 @@ import { spawnSync } from "node:child_process";
 const commit = "a".repeat(40);
 const previous = "b".repeat(40);
 const image = "sha256:" + "c".repeat(64);
-const dev = "dev-v0.1.0-rc0";
+const { version } = JSON.parse(readFileSync("dashboard/package.json", "utf8"));
+const dev = `dev-v${version}-rc0`;
 function fixture(t, tag = dev) {
   const root = mkdtempSync(join(tmpdir(), "admin-rehearsal-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -34,10 +35,15 @@ function fixture(t, tag = dev) {
   );
   writeFileSync(
     file("offline.mjs"),
-    `globalThis.fetch=async()=>new Response(null,{status:process.env.PUBLIC?"200":"302",headers:{location:"https://vercel.com/sso-api"}})`,
+    `globalThis.fetch=async url=>{
+       if(process.env.TARGET==="prod") return url.endsWith("/api/health")
+         ? Response.json({status:"ok"}) : new Response(null,{status:401});
+       return new Response(null,{status:process.env.PUBLIC?200:302,headers:{location:"https://vercel.com/sso-api"}});
+     }`,
   );
   const config = {
     PATH: bin,
+    SERVER_PACKAGE: readFileSync("server/package.json", "utf8"),
     RUNNER_TEMP: root,
     NODE_OPTIONS: "--import=" + file("offline.mjs"),
     GITHUB_EVENT_PATH: file("event"),
@@ -55,6 +61,7 @@ function fixture(t, tag = dev) {
     BUILD_IMAGE: image,
     SERVER_IMAGE: image,
     TARGET: "dev",
+    ADMIN_PROD_DOMAIN: "epolia-admin.vercel.app",
     VERCEL_ORG_ID: "team_fake",
     VERCEL_PROJECT_ID: "prj_fake",
     VERCEL_TOKEN: "fictional-token",
@@ -63,11 +70,21 @@ function fixture(t, tag = dev) {
     "git",
     `
 case "$1" in
- show-ref|rev-parse) echo "${commit}" ;;
- for-each-ref) echo refs/remotes/origin/main ;;
- show) echo '{"version":"0.1.0","packages":{"":{"version":"0.1.0"}}}' ;;
+ show-ref) echo "${commit}" ;;
+ rev-parse)
+   case "$2" in
+     refs/remotes/*) exit 2 ;;
+     refs/tags/*) echo "\${PUBLISH_COMMIT:-${commit}}" ;;
+     *) echo "${commit}" ;;
+   esac ;;
+ show)
+   case "$2" in
+     "${commit}:server/package.json") echo "$SERVER_PACKAGE" ;;
+     "${commit}:dashboard/package.json") /bin/cat dashboard/package.json ;;
+     "${commit}:dashboard/package-lock.json") /bin/cat dashboard/package-lock.json ;;
+     *) exit 2 ;;
+   esac ;;
  diff) test -z "\${MIGRATIONS:-}" ;;
- merge-base) exit 0 ;;
  *) exit 2 ;;
 esac`,
   );
@@ -81,15 +98,24 @@ esac`,
 echo "$*" >> "$RUNNER_TEMP/calls"
 case "$1" in
  api)
+  case "$2" in
+   /v9/projects/epolia-admin*)
+     targets='{}'
+     if [ "\${EXISTING:-}" = "1" ]; then targets='{"production":{"id":"old"}}'; fi
+     echo '{"name":"epolia-admin","id":"prj_fake","nodeVersion":"24.x","accountId":"team_fake","targets":'"$targets"'}'
+     exit 0 ;;
+  esac
   if [ -f "$RUNNER_TEMP/aliased" ] || echo "$2" | /usr/bin/grep -q candidate; then
     id=new; sha=${commit}
     if [ "\${BAD_BUILD:-}" = "1" ]; then sha=${previous}; fi
   else
     id=old; sha=${previous}
   fi
-  echo '{"name":"epolia-admin-dev","id":"'"$id"'","url":"old","target":null,"readyState":"READY","projectId":"prj_fake","meta":{"epoliaCommit":"'"$sha"'","releaseTag":"${dev}"}}' ;;
+  name=epolia-admin-dev; target=null
+  if [ "$TARGET" = prod ]; then name=epolia-admin; target='"production"'; fi
+  echo '{"name":"'"$name"'","id":"'"$id"'","url":"old","target":'"$target"',"readyState":"READY","projectId":"prj_fake","meta":{"epoliaCommit":"'"$sha"'","releaseTag":"'"$GITHUB_REF_NAME"'"}}' ;;
  deploy) echo '{"deployment":{"url":"https://epolia-admin-candidate-sabristis-projects.vercel.app"}}' ;;
- alias) echo ok > "$RUNNER_TEMP/aliased" ;;
+ alias|promote) echo ok > "$RUNNER_TEMP/aliased" ;;
  *) exit 2 ;;
 esac`,
   );
@@ -116,7 +142,7 @@ esac`,
   return { run, release, read, plan };
 }
 
-test("DEV rechecks the plan and updates only the protected Admin alias", (t) => {
+test("DEV publishes the checked tag without relying on a branch or the previous branch history", (t) => {
   const { release, plan, run, read } = fixture(t);
   const approved = plan();
   release("apply", { ...approved, GITHUB_RUN_ATTEMPT: "2" }, false);
@@ -124,24 +150,67 @@ test("DEV rechecks the plan and updates only the protected Admin alias", (t) => 
   run(["scripts/publish-admin.mjs"]);
   const calls = read("calls");
   assert.match(calls, /--target=preview/);
-  assert.match(calls, /ADMIN_BUILD_TAG=dev-v0.1.0-rc0/);
+  assert.ok(calls.includes("ADMIN_BUILD_TAG=" + dev));
   assert.match(
     calls,
     /alias set .* epolia-admin-dev-sabristis-projects.vercel.app/,
   );
   assert.doesNotMatch(calls, /--prod|fictional-token/);
-  assert.match(read("summary"), /Active preview/);
+  assert.match(read("summary"), /Active deployment/);
 });
-test("PROD requires approval and cannot publish to either site", (t) => {
-  const { release, plan, run, read } = fixture(t, "v0.1.0");
+const production = { TARGET: "prod", PROD_APPROVED: "true" };
+test("the first production release needs approval, a staged build and a verified promotion", (t) => {
+  const { release, plan, run, read } = fixture(t, `v${version}`);
   const approved = plan();
   release("apply", approved, false);
-  release("apply", { ...approved, PROD_APPROVED: "true" });
-  assert.match(read("summary"), /PROD simulation only/);
+  release("apply", { ...approved, ...production });
+  assert.doesNotMatch(read("summary"), /simulat/i);
   run(["scripts/publish-admin.mjs"], { TARGET: "prod" }, false);
   run(["scripts/publish-admin.mjs"], {}, false);
   assert.throws(() => read("calls"), { code: "ENOENT" });
+  run(["scripts/publish-admin.mjs"], production);
+  const calls = read("calls");
+  assert.match(calls, /deploy .*--prod --skip-domain/);
+  assert.match(calls, /promote epolia-admin-candidate-/);
+  assert.doesNotMatch(calls, /alias set|--target=preview|fictional-token/);
+  assert.match(read("summary"), /first deployment/);
 });
+
+test("production rejects a different project, a changed schema or a mismatched candidate", (t) => {
+  const { run, read } = fixture(t, `v${version}`);
+  for (const data of [
+    { VERCEL_PROJECT_ID: "other" },
+    { EXISTING: "1", MIGRATIONS: "1" },
+  ]) {
+    run(["scripts/publish-admin.mjs"], { ...production, ...data }, false);
+  }
+  assert.doesNotMatch(read("calls"), /^deploy/m);
+  run(["scripts/publish-admin.mjs"], { ...production, BAD_BUILD: "1" }, false);
+  assert.doesNotMatch(read("calls"), /^promote/m);
+  run(["scripts/publish-admin.mjs"], { ...production, EXISTING: "1" });
+  assert.match(read("summary"), /Previous: b{40}/);
+});
+test("the tested server must declare its requirements and keep them through Apply", (t) => {
+  const { release, plan, read } = fixture(t);
+  const approved = plan();
+  assert.match(read("summary"), /Required API capabilities: verifications/);
+  for (const requiredApiCapabilities of [
+    undefined,
+    [],
+    "verifications",
+    ["unavailable"],
+  ]) {
+    const SERVER_PACKAGE = JSON.stringify({ requiredApiCapabilities });
+    release("plan", { SERVER_PACKAGE }, false);
+  }
+  const SERVER_PACKAGE = JSON.stringify({
+    requiredApiCapabilities: ["verifications", "verifications.renewals"],
+  });
+  release("plan", { SERVER_PACKAGE });
+  release("apply", { ...approved, SERVER_PACKAGE }, false);
+  fixture(t, `v${version}`).release("plan", { SERVER_PACKAGE }, false);
+});
+
 test("unsafe targets, unsigned context, public access and changed migrations stop before deployment", (t) => {
   const { release, run, read } = fixture(t);
   release("identify", { GITHUB_REF_PROTECTED: "false" }, false);
@@ -151,6 +220,7 @@ test("unsafe targets, unsigned context, public access and changed migrations sto
     { GITHUB_EVENT_NAME: "pull_request" },
     { PUBLIC: "1" },
     { MIGRATIONS: "1" },
+    { PUBLISH_COMMIT: previous },
   ])
     run(["scripts/publish-admin.mjs"], entry, false);
   assert.doesNotMatch(read("calls"), /^deploy|^alias/m);

@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --prefix server && npm ci --prefix dashboard",
-  "buildCommand": "npm run prisma:generate --prefix server && npm run build --prefix server && node server/verify-preview.mjs && npm run build --prefix dashboard",
+  "buildCommand": "npm run prisma:generate --prefix server && npm run build --prefix server && node server/verify-deployment.mjs && npm run build --prefix dashboard",
   "outputDirectory": "dashboard/dist",
   "regions": ["fra1"],
   "functions": {

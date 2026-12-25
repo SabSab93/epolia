@@ -3,10 +3,11 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 
 const script = resolve('../scripts/admin-release.mjs')
 const cwd = mkdtempSync(join(tmpdir(), 'admin-release-'))
+const apiFixture = join(cwd, 'server/tests/fixtures/business-api.json')
 const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
 const git = (...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], {
@@ -26,13 +27,8 @@ beforeAll(() => {
     join(cwd, 'server/prisma/migrations/migration_lock.toml'),
     'provider = "postgresql"',
   )
-  mkdirSync(join(cwd, 'scripts'))
-  copyFileSync(resolve('../scripts/simulated-api.json'), join(cwd, 'scripts/simulated-api.json'))
-  const fixture = join(cwd, 'scripts/simulated-api.json')
-  const inventory = JSON.parse(readFileSync(fixture, 'utf8'))
-  // The ticket's example version exists only in this isolated rehearsal.
-  inventory.requirements['1.0.2'] = ['verifications']
-  writeFileSync(fixture, JSON.stringify(inventory))
+  mkdirSync(join(cwd, 'server/tests/fixtures'), { recursive: true })
+  copyFileSync(resolve('../server/package.json'), join(cwd, 'server/package.json'))
   // Simulate read-only GitHub Actions history inside the temporary repository.
   writeFileSync(
     join(cwd, 'gh'),
@@ -56,18 +52,22 @@ else process.exit(1)
     join(cwd, 'dashboard/package-lock.json'),
     JSON.stringify({ ...pkg, packages: { '': pkg } }),
   )
-  git('add', 'dashboard', 'server', 'scripts')
+  git('add', 'dashboard', 'server')
   git('commit', '-qm', 'Previous Admin')
   previous = git('rev-parse', 'HEAD')
   git('commit', '--allow-empty', '-qm', 'Dashboard')
   commit = git('rev-parse', 'HEAD')
-  git('update-ref', 'refs/remotes/origin/main', commit)
+  git('update-ref', 'refs/remotes/origin/main', previous)
   for (const name of ['dev-v1.0.2-rc0', 'pp-v1.0.2-rc0', 'v1.0.2', 'v0.2.0', 'v1.0.2-rc1'])
     git('tag', name)
   writeFileSync(join(cwd, 'server/prisma/migrations/new.sql'), '-- new migration')
   git('add', 'server')
   git('commit', '-qm', 'New Admin migration')
   changed = git('rev-parse', 'HEAD')
+  git('checkout', '-q', '--detach', previous)
+})
+beforeEach(() => {
+  copyFileSync(resolve('../server/tests/fixtures/business-api.json'), apiFixture)
 })
 afterAll(() => rmSync(cwd, { recursive: true, force: true }))
 
@@ -83,6 +83,7 @@ function run(step: string, tag: string, overrides: Record<string, string> = {}) 
     env: {
       ...env,
       PATH: cwd + ':' + env.PATH,
+      ADMIN_PROD_DOMAIN: 'epolia-admin.vercel.app',
       SERVER_IMAGE: 'sha256:' + '3'.repeat(64),
       GITHUB_EVENT_NAME: 'push',
       GITHUB_EVENT_PATH: 'event.json',
@@ -112,10 +113,34 @@ function expectTarget(tag: string, target: string) {
   expect(readFileSync(join(cwd, 'out'), 'utf8')).toContain('target=' + target + '\n')
 }
 
-it('runs DEV automatically', () => {
-  const tag = 'dev-v1.0.2-rc0'
-  expectTarget(tag, 'dev')
-  expect(run('apply', tag, { APPROVED_PLAN: plan(tag) }).status).toBe(0)
+it.each(['main', 'release/v1.0.2', 'feature/example'])(
+  'runs DEV automatically from %s even if the branch moves',
+  (branch) => {
+    const ref = 'refs/remotes/origin/' + branch
+    const tag = 'dev-v1.0.2-rc0'
+    git('update-ref', ref, commit)
+    try {
+      expectTarget(tag, 'dev')
+      const approved = plan(tag)
+      git('update-ref', ref, changed)
+      expect(run('apply', tag, { APPROVED_PLAN: approved }).status).toBe(0)
+    } finally {
+      git('update-ref', ref, previous)
+    }
+  },
+)
+it('accepts a protected stable tag from a feature branch but rejects a moved tag', () => {
+  git('update-ref', 'refs/remotes/origin/feature/example', commit)
+  const tag = 'v1.0.2'
+  const approved = plan(tag)
+  git('update-ref', 'refs/tags/' + tag, changed)
+  try {
+    expect(run('apply', tag, { APPROVED_PLAN: approved, PROD_APPROVED: 'true' }).stderr).toContain(
+      'Tag changed',
+    )
+  } finally {
+    git('update-ref', 'refs/tags/' + tag, commit)
+  }
 })
 it('requires approval for a stable tag and verifies the plan on retry', () => {
   const tag = 'v1.0.2'
@@ -159,19 +184,17 @@ it('refuses PP tags and rollback requests', () => {
   expect(result.stderr).toContain('Invalid Admin rollback target')
 })
 
+function changeApi(changes: Record<string, unknown>) {
+  const api = JSON.parse(readFileSync(apiFixture, 'utf8'))
+  Object.assign(api.dev, changes)
+  writeFileSync(apiFixture, JSON.stringify(api))
+}
+
 it('invalidates a DEV plan after an API change', () => {
   const tag = 'dev-v1.0.2-rc0'
   const approved = { APPROVED_PLAN: plan(tag) }
-  const path = join(cwd, 'scripts/simulated-api.json')
-  const original = readFileSync(path, 'utf8')
-  try {
-    const fixture = JSON.parse(original)
-    fixture.test.digest = 'sha256:' + '5'.repeat(64)
-    writeFileSync(path, JSON.stringify(fixture))
-    expect(run('apply', tag, approved).stderr).toContain('Plan changed')
-  } finally {
-    writeFileSync(path, original)
-  }
+  changeApi({ digest: 'sha256:' + '5'.repeat(64) })
+  expect(run('apply', tag, approved).stderr).toContain('Plan changed')
 })
 
 it('identifies both images in a single DEV receipt and refuses an unverified server', () => {
@@ -211,18 +234,25 @@ it('checks both Admin releases before a server rollback and refuses any migratio
   expect(check(commit, previous).status).toBe(0)
 })
 
-it('refuses an unknown Admin version or an API missing a required capability', () => {
-  const path = join(cwd, 'scripts/simulated-api.json')
-  const original = readFileSync(path, 'utf8')
+it.each([
+  { capabilities: ['account'] },
+  { health: 'unavailable' },
+  { digest: 'unverified' },
+  { commit: '' },
+])('rejects an incompatible DEV API %j', (changes) => {
+  changeApi(changes)
+  expect(run('plan', 'dev-v1.0.2-rc0').stderr).toContain('Incompatible simulated API')
+})
+
+it('requires a current production workflow and matching migrations before approval', () => {
+  const tag = 'v1.0.2'
+  expect(run('plan', tag, { ADMIN_PROD_DOMAIN: '' }).status).not.toBe(0)
+  writeFileSync(apiFixture, 'not an API')
+  expect(run('plan', tag).status).toBe(0)
+  git('checkout', '-q', '--detach', changed)
   try {
-    const fixture = JSON.parse(original)
-    fixture.requirements['1.0.2'] = fixture.requirements['0.2.0']
-    writeFileSync(path, JSON.stringify(fixture))
-    expect(run('plan', 'v1.0.2').stderr).toContain('Incompatible simulated API')
-    delete fixture.requirements['1.0.2']
-    writeFileSync(path, JSON.stringify(fixture))
-    expect(run('plan', 'dev-v1.0.2-rc0').stderr).toContain('Incompatible simulated API')
+    expect(run('plan', tag).status).not.toBe(0)
   } finally {
-    writeFileSync(path, original)
+    git('checkout', '-q', '--detach', previous)
   }
 })

@@ -9,7 +9,7 @@ import { recordsConnection } from './modules/records/records.routes.ts';
 export function createServerApp(env: NodeJS.ProcessEnv) {
   const { target, businessApi } = readConfig(env);
   if (
-    target === 'dev' &&
+    target !== 'local' &&
     (!env.ADMIN_DATABASE_URL || env.ADMIN_MIGRATION_URL)
   ) {
     throw new Error('Expected only the Admin runtime connection');
@@ -21,12 +21,14 @@ export function createServerApp(env: NodeJS.ProcessEnv) {
   const app = createApp(
     db,
     key,
-    recordsConnection(
-      target,
-      businessApi,
-      env.ADMIN_RECORDS_PRIVATE_KEY,
-      env.VERCEL === '1',
-    ),
+    businessApi
+      ? recordsConnection(
+          target,
+          businessApi,
+          env.ADMIN_RECORDS_PRIVATE_KEY,
+          env.VERCEL === '1',
+        )
+      : undefined,
     projectReader(env),
     instagramReport(env),
   );

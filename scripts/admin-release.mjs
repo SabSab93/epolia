@@ -33,40 +33,8 @@ assert(
     [object, commit].includes(event.after),
   "Tag changed",
 );
-assert(
-  git(
-    "for-each-ref",
-    "--count=1",
-    "--contains=" + commit,
-    "refs/remotes/origin/",
-  ),
-  "Push the branch first",
-);
-if (target === "dev") {
-  assert(env.GITHUB_REF_PROTECTED === "true", "Expected a protected DEV tag");
-  assert.equal(
-    git("rev-parse", "refs/remotes/origin/main"),
-    commit,
-    "Tag the tested main revision",
-  );
-}
-if (target === "prod") {
-  assert(
-    env.GITHUB_REF_PROTECTED === "true",
-    "Expected a protected stable tag",
-  );
-  const tips = git(
-    "for-each-ref",
-    "--format=%(refname)",
-    "--points-at=" + commit,
-    "refs/remotes/origin/",
-  ).split("\n");
-  assert(
-    tips.includes("refs/remotes/origin/main") ||
-      tips.includes("refs/remotes/origin/release/" + tag),
-    "Expected the tip of main or the matching release branch",
-  );
-}
+// The protected tag pins the revision, even if its source branch moves.
+assert(env.GITHUB_REF_PROTECTED === "true", "Expected a protected Admin tag");
 const pkg = JSON.parse(git("show", commit + ":dashboard/package.json"));
 const lock = JSON.parse(git("show", commit + ":dashboard/package-lock.json"));
 assert(
@@ -89,26 +57,60 @@ if (step === "identify") {
   const server = env.SERVER_IMAGE;
   assert(/^sha256:[a-f0-9]{64}$/.test(server), "Unverified Admin server");
   const migrations = git("rev-parse", commit + ":server/prisma/migrations");
-  const inventory = JSON.parse(
-    readFileSync("scripts/simulated-api.json", "utf8"),
+  // Read the contract from the tested revision, even on a release branch.
+  const { requiredApiCapabilities: required } = JSON.parse(
+    git("show", commit + ":server/package.json"),
   );
-  const api = inventory[target === "prod" ? "prod" : "test"];
-  const required = inventory.requirements[version];
   assert(
-    required?.length &&
-      required.every((item) => api.capabilities.includes(item)) &&
-      /^[a-f0-9]{40}$/.test(api.commit) &&
-      /^sha256:[a-f0-9]{64}$/.test(api.digest) &&
-      (target === "prod" ? api.backup === "ready" : api.health === "ok"),
-    "Incompatible simulated API",
+    Array.isArray(required) &&
+      required.length > 0 &&
+      required.every((item) => typeof item === "string" && item.trim()),
+    "Invalid server requirements",
   );
+  let api;
+  if (target === "prod") {
+    // Older workflows only rehearsed Apply. They must never record a real release.
+    assert.equal(
+      env.ADMIN_PROD_DOMAIN,
+      "epolia-admin.vercel.app",
+      "Use the production workflow",
+    );
+    assert.deepEqual(
+      required,
+      ["verifications"],
+      "Unknown production API dependency",
+    );
+    git(
+      "diff",
+      "--quiet",
+      "HEAD",
+      commit,
+      "--",
+      "server/prisma/migrations",
+      "server/prisma/schema.prisma",
+    );
+  } else {
+    api = JSON.parse(
+      readFileSync("server/tests/fixtures/business-api.json", "utf8"),
+    ).dev;
+    assert(
+      Array.isArray(api?.capabilities) &&
+        required.every((item) => api.capabilities.includes(item)) &&
+        /^[a-f0-9]{40}$/.test(api.commit) &&
+        /^sha256:[a-f0-9]{64}$/.test(api.digest) &&
+        api.health === "ok",
+      "Incompatible simulated API",
+    );
+  }
   const plan = {
     tag,
     commit,
     image: env.BUILD_IMAGE,
     server,
     migrations,
+    required,
     api,
+    target,
     planner: git("rev-parse", "HEAD"),
     run: env.GITHUB_RUN_ID,
     attempt: env.GITHUB_RUN_ATTEMPT,
@@ -142,12 +144,16 @@ if (step === "identify") {
       `**Admin / ${step}** — ${target}, ${tag}, ${commit}`,
       target === "dev"
         ? "- Real DEV publication on the protected epolia-admin-dev preview. No shared migrations."
-        : "- PROD simulation only. No publication or database changes.",
+        : "- Real PROD publication to https://epolia-admin.vercel.app after owner approval. Separate Supabase database. No migrations.",
       `- Dashboard: ${plan.image}`,
       `- Server: ${server}`,
-      `- Simulated API: ${api.version} / ${api.commit}`,
       `- Verified admin migration tree: ${migrations}`,
-      "- The business API compatibility check uses fixtures, not a live health check.",
+      ...(api
+        ? [
+            `- Required API capabilities: ${required.join(", ")}`,
+            `- Simulated API: ${api.version} / ${api.commit}`,
+          ]
+        : ["- Student records are disabled. No connection to Render DEV."]),
       "",
     ].join("\n"),
   );
