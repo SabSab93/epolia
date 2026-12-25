@@ -28,15 +28,17 @@ La version doit correspondre à celle de `dashboard/package.json` et de `dashboa
 
 | Environnement | 1. Créer le tag | 2. Lancer le déploiement |
 | --- | --- | --- |
-| DEV · Vercel | `git tag dev-v1.0.0-rc1` | `git push origin dev-v1.0.0-rc1` |
-| PROD · simulation | `git tag v1.0.0` | `git push origin v1.0.0` |
+| DEV · Vercel | `git tag dev-v1.0.0-rc2` | `git push origin dev-v1.0.0-rc2` |
+| PROD · Vercel | `git tag v1.0.0` | `git push origin v1.0.0` |
+
+**Après ton accord**, GitHub publie le tableau de bord et son serveur sur [epolia-admin.vercel.app](https://epolia-admin.vercel.app). La base PROD est séparée. Les dossiers étudiants restent fermés en attendant l’API PROD.
 
 ## Suivre la livraison
 
 Ouvre **Actions → Deployment** dans le [Back](https://github.com/SabSab93/epolia-back/actions/workflows/release-tag.yml), le [Front](https://github.com/SabSab93/epolia-front/actions/workflows/web-release.yml) ou l’[Admin](https://github.com/SabSab93/epolia/actions/workflows/admin-release.yml), puis sélectionne ton tag.
 
 - **DEV et PP** démarrent sans validation manuelle. Vercel publie la DEV Admin et la PP Front. En DEV, les tags Front et Back simulent la mise en ligne. Le Back peut publier une image Docker.
-- **PROD** reste en simulation. Vérifie la version dans **Execute Plan**, puis clique sur **Review deployments → Approve and deploy** pour lancer **Execute Apply**.
+- **PROD** attend ton accord. Vérifie la version dans **Execute Plan**, puis clique sur **Review deployments → Approve and deploy** pour lancer **Execute Apply**. Le Front et le Back restent en simulation pour la PROD.
 - **En cas d’échec**, ouvre la première étape rouge pour lire l’erreur.
 
 ## Préparer le rollback

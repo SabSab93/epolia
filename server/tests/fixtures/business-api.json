@@ -11,12 +11,5 @@
       "verifications.renewals"
     ],
     "health": "ok"
-  },
-  "prod": {
-    "version": "v0.0.1",
-    "commit": "30110048429bc82e476a7d7bb6a62ba7cd33036d",
-    "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    "capabilities": ["account", "directory", "verifications"],
-    "backup": "ready"
   }
 }

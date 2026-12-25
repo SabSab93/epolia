@@ -35,7 +35,11 @@ function fixture(t, tag = dev) {
   );
   writeFileSync(
     file("offline.mjs"),
-    `globalThis.fetch=async()=>new Response(null,{status:process.env.PUBLIC?"200":"302",headers:{location:"https://vercel.com/sso-api"}})`,
+    `globalThis.fetch=async url=>{
+       if(process.env.TARGET==="prod") return url.endsWith("/api/health")
+         ? Response.json({status:"ok"}) : new Response(null,{status:401});
+       return new Response(null,{status:process.env.PUBLIC?200:302,headers:{location:"https://vercel.com/sso-api"}});
+     }`,
   );
   const config = {
     PATH: bin,
@@ -57,6 +61,7 @@ function fixture(t, tag = dev) {
     BUILD_IMAGE: image,
     SERVER_IMAGE: image,
     TARGET: "dev",
+    ADMIN_PROD_DOMAIN: "epolia-admin.vercel.app",
     VERCEL_ORG_ID: "team_fake",
     VERCEL_PROJECT_ID: "prj_fake",
     VERCEL_TOKEN: "fictional-token",
@@ -93,15 +98,24 @@ esac`,
 echo "$*" >> "$RUNNER_TEMP/calls"
 case "$1" in
  api)
+  case "$2" in
+   /v9/projects/epolia-admin*)
+     targets='{}'
+     if [ "\${EXISTING:-}" = "1" ]; then targets='{"production":{"id":"old"}}'; fi
+     echo '{"name":"epolia-admin","id":"prj_fake","nodeVersion":"24.x","accountId":"team_fake","targets":'"$targets"'}'
+     exit 0 ;;
+  esac
   if [ -f "$RUNNER_TEMP/aliased" ] || echo "$2" | /usr/bin/grep -q candidate; then
     id=new; sha=${commit}
     if [ "\${BAD_BUILD:-}" = "1" ]; then sha=${previous}; fi
   else
     id=old; sha=${previous}
   fi
-  echo '{"name":"epolia-admin-dev","id":"'"$id"'","url":"old","target":null,"readyState":"READY","projectId":"prj_fake","meta":{"epoliaCommit":"'"$sha"'","releaseTag":"'"$GITHUB_REF_NAME"'"}}' ;;
+  name=epolia-admin-dev; target=null
+  if [ "$TARGET" = prod ]; then name=epolia-admin; target='"production"'; fi
+  echo '{"name":"'"$name"'","id":"'"$id"'","url":"old","target":'"$target"',"readyState":"READY","projectId":"prj_fake","meta":{"epoliaCommit":"'"$sha"'","releaseTag":"'"$GITHUB_REF_NAME"'"}}' ;;
  deploy) echo '{"deployment":{"url":"https://epolia-admin-candidate-sabristis-projects.vercel.app"}}' ;;
- alias) echo ok > "$RUNNER_TEMP/aliased" ;;
+ alias|promote) echo ok > "$RUNNER_TEMP/aliased" ;;
  *) exit 2 ;;
 esac`,
   );
@@ -142,17 +156,39 @@ test("DEV publishes the checked tag without relying on a branch or the previous 
     /alias set .* epolia-admin-dev-sabristis-projects.vercel.app/,
   );
   assert.doesNotMatch(calls, /--prod|fictional-token/);
-  assert.match(read("summary"), /Active preview/);
+  assert.match(read("summary"), /Active deployment/);
 });
-test("PROD requires approval and cannot publish to either site", (t) => {
+const production = { TARGET: "prod", PROD_APPROVED: "true" };
+test("the first production release needs approval, a staged build and a verified promotion", (t) => {
   const { release, plan, run, read } = fixture(t, `v${version}`);
   const approved = plan();
   release("apply", approved, false);
-  release("apply", { ...approved, PROD_APPROVED: "true" });
-  assert.match(read("summary"), /PROD simulation only/);
+  release("apply", { ...approved, ...production });
+  assert.doesNotMatch(read("summary"), /simulat/i);
   run(["scripts/publish-admin.mjs"], { TARGET: "prod" }, false);
   run(["scripts/publish-admin.mjs"], {}, false);
   assert.throws(() => read("calls"), { code: "ENOENT" });
+  run(["scripts/publish-admin.mjs"], production);
+  const calls = read("calls");
+  assert.match(calls, /deploy .*--prod --skip-domain/);
+  assert.match(calls, /promote epolia-admin-candidate-/);
+  assert.doesNotMatch(calls, /alias set|--target=preview|fictional-token/);
+  assert.match(read("summary"), /first deployment/);
+});
+
+test("production rejects a different project, a changed schema or a mismatched candidate", (t) => {
+  const { run, read } = fixture(t, `v${version}`);
+  for (const data of [
+    { VERCEL_PROJECT_ID: "other" },
+    { EXISTING: "1", MIGRATIONS: "1" },
+  ]) {
+    run(["scripts/publish-admin.mjs"], { ...production, ...data }, false);
+  }
+  assert.doesNotMatch(read("calls"), /^deploy/m);
+  run(["scripts/publish-admin.mjs"], { ...production, BAD_BUILD: "1" }, false);
+  assert.doesNotMatch(read("calls"), /^promote/m);
+  run(["scripts/publish-admin.mjs"], { ...production, EXISTING: "1" });
+  assert.match(read("summary"), /Previous: b{40}/);
 });
 test("the tested server must declare its requirements and keep them through Apply", (t) => {
   const { release, plan, read } = fixture(t);

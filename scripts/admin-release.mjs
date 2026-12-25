@@ -61,24 +61,47 @@ if (step === "identify") {
   const { requiredApiCapabilities: required } = JSON.parse(
     git("show", commit + ":server/package.json"),
   );
-  const api = JSON.parse(
-    readFileSync("server/tests/fixtures/business-api.json", "utf8"),
-  )[target];
   assert(
     Array.isArray(required) &&
       required.length > 0 &&
-      Array.isArray(api?.capabilities) &&
-      required.every(
-        (item) =>
-          typeof item === "string" &&
-          item.trim() &&
-          api.capabilities.includes(item),
-      ) &&
-      /^[a-f0-9]{40}$/.test(api.commit) &&
-      /^sha256:[a-f0-9]{64}$/.test(api.digest) &&
-      (target === "prod" ? api.backup === "ready" : api.health === "ok"),
-    "Incompatible simulated API",
+      required.every((item) => typeof item === "string" && item.trim()),
+    "Invalid server requirements",
   );
+  let api;
+  if (target === "prod") {
+    // Older workflows only rehearsed Apply. They must never record a real release.
+    assert.equal(
+      env.ADMIN_PROD_DOMAIN,
+      "epolia-admin.vercel.app",
+      "Use the production workflow",
+    );
+    assert.deepEqual(
+      required,
+      ["verifications"],
+      "Unknown production API dependency",
+    );
+    git(
+      "diff",
+      "--quiet",
+      "HEAD",
+      commit,
+      "--",
+      "server/prisma/migrations",
+      "server/prisma/schema.prisma",
+    );
+  } else {
+    api = JSON.parse(
+      readFileSync("server/tests/fixtures/business-api.json", "utf8"),
+    ).dev;
+    assert(
+      Array.isArray(api?.capabilities) &&
+        required.every((item) => api.capabilities.includes(item)) &&
+        /^[a-f0-9]{40}$/.test(api.commit) &&
+        /^sha256:[a-f0-9]{64}$/.test(api.digest) &&
+        api.health === "ok",
+      "Incompatible simulated API",
+    );
+  }
   const plan = {
     tag,
     commit,
@@ -87,6 +110,7 @@ if (step === "identify") {
     migrations,
     required,
     api,
+    target,
     planner: git("rev-parse", "HEAD"),
     run: env.GITHUB_RUN_ID,
     attempt: env.GITHUB_RUN_ATTEMPT,
@@ -120,13 +144,16 @@ if (step === "identify") {
       `**Admin / ${step}** — ${target}, ${tag}, ${commit}`,
       target === "dev"
         ? "- Real DEV publication on the protected epolia-admin-dev preview. No shared migrations."
-        : "- PROD simulation only. No publication or database changes.",
+        : "- Real PROD publication to https://epolia-admin.vercel.app after owner approval. Separate Supabase database. No migrations.",
       `- Dashboard: ${plan.image}`,
       `- Server: ${server}`,
-      `- Required API capabilities: ${required.join(", ")}`,
-      `- Simulated API: ${api.version} / ${api.commit}`,
       `- Verified admin migration tree: ${migrations}`,
-      "- The business API check uses simulated data. It does not contact Render.",
+      ...(api
+        ? [
+            `- Required API capabilities: ${required.join(", ")}`,
+            `- Simulated API: ${api.version} / ${api.commit}`,
+          ]
+        : ["- Student records are disabled. No connection to Render DEV."]),
       "",
     ].join("\n"),
   );

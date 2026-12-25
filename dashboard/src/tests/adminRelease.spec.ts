@@ -64,6 +64,7 @@ else process.exit(1)
   git('add', 'server')
   git('commit', '-qm', 'New Admin migration')
   changed = git('rev-parse', 'HEAD')
+  git('checkout', '-q', '--detach', previous)
 })
 beforeEach(() => {
   copyFileSync(resolve('../server/tests/fixtures/business-api.json'), apiFixture)
@@ -82,6 +83,7 @@ function run(step: string, tag: string, overrides: Record<string, string> = {}) 
     env: {
       ...env,
       PATH: cwd + ':' + env.PATH,
+      ADMIN_PROD_DOMAIN: 'epolia-admin.vercel.app',
       SERVER_IMAGE: 'sha256:' + '3'.repeat(64),
       GITHUB_EVENT_NAME: 'push',
       GITHUB_EVENT_PATH: 'event.json',
@@ -182,16 +184,16 @@ it('refuses PP tags and rollback requests', () => {
   expect(result.stderr).toContain('Invalid Admin rollback target')
 })
 
-function changeApi(target: 'dev' | 'prod', changes: Record<string, unknown>) {
+function changeApi(changes: Record<string, unknown>) {
   const api = JSON.parse(readFileSync(apiFixture, 'utf8'))
-  Object.assign(api[target], changes)
+  Object.assign(api.dev, changes)
   writeFileSync(apiFixture, JSON.stringify(api))
 }
 
 it('invalidates a DEV plan after an API change', () => {
   const tag = 'dev-v1.0.2-rc0'
   const approved = { APPROVED_PLAN: plan(tag) }
-  changeApi('dev', { digest: 'sha256:' + '5'.repeat(64) })
+  changeApi({ digest: 'sha256:' + '5'.repeat(64) })
   expect(run('apply', tag, approved).stderr).toContain('Plan changed')
 })
 
@@ -233,14 +235,24 @@ it('checks both Admin releases before a server rollback and refuses any migratio
 })
 
 it.each([
-  ['dev', { capabilities: ['account'] }],
-  ['prod', { capabilities: ['account'] }],
-  ['dev', { health: 'unavailable' }],
-  ['prod', { backup: 'unknown' }],
-  ['prod', { digest: 'unverified' }],
-  ['dev', { commit: '' }],
-] as const)('rejects an incompatible %s API %j', (target, changes) => {
-  changeApi(target, changes)
-  const tag = target === 'dev' ? 'dev-v1.0.2-rc0' : 'v1.0.2'
-  expect(run('plan', tag).stderr).toContain('Incompatible simulated API')
+  { capabilities: ['account'] },
+  { health: 'unavailable' },
+  { digest: 'unverified' },
+  { commit: '' },
+])('rejects an incompatible DEV API %j', (changes) => {
+  changeApi(changes)
+  expect(run('plan', 'dev-v1.0.2-rc0').stderr).toContain('Incompatible simulated API')
+})
+
+it('requires a current production workflow and matching migrations before approval', () => {
+  const tag = 'v1.0.2'
+  expect(run('plan', tag, { ADMIN_PROD_DOMAIN: '' }).status).not.toBe(0)
+  writeFileSync(apiFixture, 'not an API')
+  expect(run('plan', tag).status).toBe(0)
+  git('checkout', '-q', '--detach', changed)
+  try {
+    expect(run('plan', tag).status).not.toBe(0)
+  } finally {
+    git('checkout', '-q', '--detach', previous)
+  }
 })
