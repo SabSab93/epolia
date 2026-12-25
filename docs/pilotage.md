@@ -1,6 +1,6 @@
 # Suivre l’équipe dans Epolia Admin
 
-La version se lit en bas du menu, y compris sur mobile une fois le menu ouvert. Une version par tag affiche par exemple `DEV · dev-v0.1.0-rc0` ou `PROD · v0.1.0`. Sur une DEV publiée depuis main, la version du projet est suivie des sept premiers caractères du commit quand il est fourni. Le serveur et le tableau de bord sont livrés ensemble.
+La version commune du tableau de bord et du serveur apparaît en bas du menu, par exemple `v0.1.0`. Sur mobile, ouvrez le menu pour la voir. Pour retrouver le tag complet, par exemple `dev-v0.1.0-rc1`, et le commit livré, consultez [Deployment dans GitHub Actions](https://github.com/SabSab93/epolia/actions/workflows/admin-release.yml).
 
 ## Gestion de projet
 
