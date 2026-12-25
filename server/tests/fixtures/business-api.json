@@ -1,5 +1,5 @@
 {
-  "test": {
+  "dev": {
     "version": "v0.0.1-rc0",
     "commit": "30110048429bc82e476a7d7bb6a62ba7cd33036d",
     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -18,9 +18,5 @@
     "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "capabilities": ["account", "directory", "verifications"],
     "backup": "ready"
-  },
-  "requirements": {
-    "0.1.0": ["verifications"],
-    "0.2.0": ["verifications", "verifications.renewals"]
   }
 }

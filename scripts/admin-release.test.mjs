@@ -15,7 +15,8 @@ import { spawnSync } from "node:child_process";
 const commit = "a".repeat(40);
 const previous = "b".repeat(40);
 const image = "sha256:" + "c".repeat(64);
-const dev = "dev-v0.1.0-rc0";
+const { version } = JSON.parse(readFileSync("dashboard/package.json", "utf8"));
+const dev = `dev-v${version}-rc0`;
 function fixture(t, tag = dev) {
   const root = mkdtempSync(join(tmpdir(), "admin-rehearsal-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -38,6 +39,7 @@ function fixture(t, tag = dev) {
   );
   const config = {
     PATH: bin,
+    SERVER_PACKAGE: readFileSync("server/package.json", "utf8"),
     RUNNER_TEMP: root,
     NODE_OPTIONS: "--import=" + file("offline.mjs"),
     GITHUB_EVENT_PATH: file("event"),
@@ -65,7 +67,13 @@ function fixture(t, tag = dev) {
 case "$1" in
  show-ref|rev-parse) echo "${commit}" ;;
  for-each-ref) echo refs/remotes/origin/main ;;
- show) echo '{"version":"0.1.0","packages":{"":{"version":"0.1.0"}}}' ;;
+ show)
+   case "$2" in
+     "${commit}:server/package.json") echo "$SERVER_PACKAGE" ;;
+     "${commit}:dashboard/package.json") /bin/cat dashboard/package.json ;;
+     "${commit}:dashboard/package-lock.json") /bin/cat dashboard/package-lock.json ;;
+     *) exit 2 ;;
+   esac ;;
  diff) test -z "\${MIGRATIONS:-}" ;;
  merge-base) exit 0 ;;
  *) exit 2 ;;
@@ -87,7 +95,7 @@ case "$1" in
   else
     id=old; sha=${previous}
   fi
-  echo '{"name":"epolia-admin-dev","id":"'"$id"'","url":"old","target":null,"readyState":"READY","projectId":"prj_fake","meta":{"epoliaCommit":"'"$sha"'","releaseTag":"${dev}"}}' ;;
+  echo '{"name":"epolia-admin-dev","id":"'"$id"'","url":"old","target":null,"readyState":"READY","projectId":"prj_fake","meta":{"epoliaCommit":"'"$sha"'","releaseTag":"'"$GITHUB_REF_NAME"'"}}' ;;
  deploy) echo '{"deployment":{"url":"https://epolia-admin-candidate-sabristis-projects.vercel.app"}}' ;;
  alias) echo ok > "$RUNNER_TEMP/aliased" ;;
  *) exit 2 ;;
@@ -124,7 +132,7 @@ test("DEV rechecks the plan and updates only the protected Admin alias", (t) => 
   run(["scripts/publish-admin.mjs"]);
   const calls = read("calls");
   assert.match(calls, /--target=preview/);
-  assert.match(calls, /ADMIN_BUILD_TAG=dev-v0.1.0-rc0/);
+  assert.ok(calls.includes("ADMIN_BUILD_TAG=" + dev));
   assert.match(
     calls,
     /alias set .* epolia-admin-dev-sabristis-projects.vercel.app/,
@@ -133,7 +141,7 @@ test("DEV rechecks the plan and updates only the protected Admin alias", (t) => 
   assert.match(read("summary"), /Active preview/);
 });
 test("PROD requires approval and cannot publish to either site", (t) => {
-  const { release, plan, run, read } = fixture(t, "v0.1.0");
+  const { release, plan, run, read } = fixture(t, `v${version}`);
   const approved = plan();
   release("apply", approved, false);
   release("apply", { ...approved, PROD_APPROVED: "true" });
@@ -142,6 +150,27 @@ test("PROD requires approval and cannot publish to either site", (t) => {
   run(["scripts/publish-admin.mjs"], {}, false);
   assert.throws(() => read("calls"), { code: "ENOENT" });
 });
+test("the tested server must declare its requirements and keep them through Apply", (t) => {
+  const { release, plan, read } = fixture(t);
+  const approved = plan();
+  assert.match(read("summary"), /Required API capabilities: verifications/);
+  for (const requiredApiCapabilities of [
+    undefined,
+    [],
+    "verifications",
+    ["unavailable"],
+  ]) {
+    const SERVER_PACKAGE = JSON.stringify({ requiredApiCapabilities });
+    release("plan", { SERVER_PACKAGE }, false);
+  }
+  const SERVER_PACKAGE = JSON.stringify({
+    requiredApiCapabilities: ["verifications", "verifications.renewals"],
+  });
+  release("plan", { SERVER_PACKAGE });
+  release("apply", { ...approved, SERVER_PACKAGE }, false);
+  fixture(t, `v${version}`).release("plan", { SERVER_PACKAGE }, false);
+});
+
 test("unsafe targets, unsigned context, public access and changed migrations stop before deployment", (t) => {
   const { release, run, read } = fixture(t);
   release("identify", { GITHUB_REF_PROTECTED: "false" }, false);

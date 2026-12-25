@@ -77,39 +77,57 @@ Dans le ticket GitHub, noter date, dépôt, cible, lien Actions, tag, commit, id
 | --- | --- |
 | Front | Recharger le site, passer la protection Vercel en PP. Lire la version sous la déconnexion ou dans `meta[name="application-version"]`. Rapprocher le déploiement Vercel du commit et du journal `[web]` pour distinguer deux essais de même version. Ouvrir la liste puis une fiche. |
 | Back | Relever chez l’hébergeur le commit actif et, si disponible, l’empreinte de l’image. Comparer au résumé Actions. `GET /api/health` vérifie la disponibilité uniquement. Tester `/api/student-profiles` depuis le Front DEV et PP, l’origine CORS de chaque site et `/api/auth/me` avec un compte fictif. |
-| Admin | Dans **Execute Plan**, relever le commit commun et les deux images. Dans **Execute Apply**, vérifier les lignes `Admin dashboard`, `Admin server` et `Delivered`. Pour la DEV publiée, vérifier l’alias dans Vercel et suivre le [guide du serveur](docs/serveur-admin.md#dev-hébergée). |
+| Admin | Dans **Execute Plan**, relever le commit commun et les deux images. Dans **Execute Apply**, vérifier les lignes `Admin dashboard`, `Admin server` et `Delivered`. Pour la DEV publiée, contrôler l’alias Vercel et la connexion sur la [DEV protégée](https://epolia-admin-dev-sabristis-projects.vercel.app/administration/connexion). |
 
 ### Livrer une version Admin
+
+Dans la branche de release, modifier le champ `version` de `dashboard/package.json` et les deux champs du projet dans `dashboard/package-lock.json` (à la racine et sous `packages[""]`). Laisser les versions des dépendances intactes. Par exemple, `1.0.0` correspond aux tags `dev-v1.0.0-rc0` et `v1.0.0`.
 
 Le site et son serveur partagent une version et une seule adresse par environnement. Il n’y a pas de PP Admin. Le push d’une branche ou la fusion d’une PR ne publie pas l’Admin. Après les contrôles, revenir sur `main` et vérifier le commit attendu avec `git pull --ff-only origin main` puis `git log -1 --oneline`.
 
 #### DEV automatique
 
-Depuis la racine du dépôt Admin et uniquement pour une publication convenue, choisir le prochain numéro de candidat libre. Exemple pour la version 0.1.0 du tableau de bord.
+Depuis la racine du dépôt Admin et uniquement pour une publication convenue, choisir le prochain numéro de candidat libre. Exemple pour la version 1.0.0 du tableau de bord.
 
 ```bash
-git switch main
+git checkout main
 git pull --ff-only origin main
 git log -1 --oneline
-git ls-remote --tags origin 'refs/tags/dev-v0.1.0-*'
-git tag dev-v0.1.0-rc0
-git push origin refs/tags/dev-v0.1.0-rc0
+git ls-remote --tags origin 'refs/tags/dev-v1.0.0-*'
+git tag dev-v1.0.0-rc0
+git push origin dev-v1.0.0-rc0
 ```
 
 1. **Verify tag** contrôle un nouveau tag protégé sur la révision de `main`. **Tests / quality** vérifie notamment les migrations sur une base jetable. **Build Docker** compile les deux images de contrôle sur le runner.
 2. **Execute Plan** affiche la cible, la version, les deux images, les migrations et le commit commun.
 3. **Execute Apply** reprend automatiquement les contrôles et prépare l’archive de ce commit. Un accès Vercel temporaire, propre au projet `epolia-admin-dev`, autorise la création d’une Preview et l’affectation de l’adresse. Vercel compile l’archive, vérifie le démarrage du serveur et reçoit uniquement les paramètres de version en plus des réglages DEV déjà présents. Les images Docker de contrôle restent dans GitHub Actions.
-4. La bascule exige la bonne révision, le bon projet, une Preview prête et protégée, une adresse inchangée pendant la compilation et un schéma compatible. Dans [Admin DEV](https://epolia-admin-dev-sabristis-projects.vercel.app/), contrôler la connexion, la version en bas du menu (`v0.1.0`) et les fonctions attendues. Pour distinguer deux candidates, vérifier le tag complet et le commit dans le résumé d’Execute Apply sur GitHub Actions. Une fenêtre privée doit demander une authentification Vercel.
+4. La bascule exige la bonne révision, le bon projet, une Preview prête et protégée, une adresse inchangée pendant la compilation et un schéma compatible. Dans [Admin DEV](https://epolia-admin-dev-sabristis-projects.vercel.app/), contrôler la connexion, la version en bas du menu (`v1.0.0`) et les fonctions attendues. Pour distinguer deux candidates, vérifier le tag complet et le commit dans le résumé d’Execute Apply sur GitHub Actions. Une fenêtre privée doit demander une authentification Vercel.
 
 Si le schéma ou les migrations ont changé, la publication s’arrête. Examiner le changement et préparer une procédure validée avant toute intervention sur la base. Si une vérification échoue, contrôler la cible effective de l’adresse dans Vercel et comparer son commit au résumé. Ne pas rejouer une ancienne publication. **Rollback** reste une simulation. Pour un vrai retour DEV, après accord et contrôle de compatibilité des migrations, réaffecter uniquement l’adresse à la Preview précédente vérifiée avec `vercel alias set URL_PRECEDENTE epolia-admin-dev-sabristis-projects.vercel.app`. Tester la connexion et la version servie. Conserver les données.
 
+<details>
+<summary>Vérifier la configuration de la DEV hébergée</summary>
+
+- Sur Vercel Preview, `api/handler.mjs` attend `ADMIN_ENV=dev`. Le serveur utilise `BUSINESS_API_URL=https://epolia-api-dev.onrender.com` et la référence Supabase Admin DEV. Conserver `ADMIN_DATABASE_URL` (rôle `admin_runtime`, port 6543) et `ADMIN_FACTOR_KEY` côté serveur. Les comptes existants ont besoin de la même clé de double authentification.
+- Pour les migrations autorisées, réserver `server/.env.migrate` au responsable avec le même projet et `ADMIN_MIGRATION_URL` (rôle `admin_migrator`, port 5432). Depuis `server/`, contrôler `node --env-file=.env.migrate node_modules/prisma/build/index.js migrate status` avant et après intervention. Les deux connexions vérifient le [certificat Supabase](server/prisma/supabase-ca.crt). Vérifier son renouvellement avant le 26 avril 2031.
+- Après connexion à Vercel, vérifier `/api/health` (200) et `/api/admin/session` sans session Admin (401). Suivre la [procédure des dossiers](docs/bascule-comptes-admin.md#vérifier-un-dossier) pour les habilitations et le raccordement signé.
+
+</details>
+
 #### PROD fermée
 
-Un tag stable comme `v0.1.0` déclenche les mêmes étapes jusqu’à **Execute Plan**. **Execute Apply** attend la validation de Sabrina sur **prod** à chaque exécution. Le projet Vercel `epolia-admin` reste vide, sans base. La confirmation exécute uniquement la simulation. Avant l’ouverture, prévoir une base indépendante, la configuration du serveur et des clés propres à la PROD, la validation des sauvegardes et du retour arrière puis une décision explicite de mise en service. Ne jamais copier les accès DEV.
+Une fois la candidate validée, vérifier que le commit de `main` est toujours celui du tag DEV. Avec l’accord de publication, utiliser la candidate validée comme référence. Exemple avec la première candidate en simulation.
+
+```bash
+git tag v1.0.0 dev-v1.0.0-rc0
+git push origin v1.0.0
+```
+
+Le tag stable déclenche les mêmes étapes jusqu’à **Execute Plan**. **Execute Apply** attend la validation de Sabrina sur **prod** à chaque exécution. Le projet Vercel `epolia-admin` reste vide, sans base. La confirmation exécute uniquement la simulation. Avant l’ouverture, prévoir une base indépendante, la configuration du serveur et des clés propres à la PROD, la validation des sauvegardes et du retour arrière puis une décision explicite de mise en service. Ne jamais copier les accès DEV.
 
 GitHub utilise les environnements **dev** et **prod**, chacun avec `VERCEL_PROJECT_ID` et `VERCEL_ORG_ID`. Les règles d’accès temporaire Vercel ciblent uniquement le workflow Deployment du dépôt Admin, les événements de push de tags et l’environnement correspondant. Aucun jeton Vercel permanent dans GitHub. Les essais de rollback conservent **prod-simulation**.
 
-Le fichier [simulated-api.json](scripts/simulated-api.json) reprend les données fictives de compatibilité du [Back](https://github.com/SabSab93/epolia-back/blob/main/tests/ci/fixtures/api-deployments.json). Vérifier ensemble les deux listes de besoins à chaque nouvelle version. Ce contrôle ne mesure pas l’état de Render. Avant une ouverture réelle, il restera à lire les versions effectivement servies et à conserver les images hors du runner.
+**Compatibilité du Back.** Le plan lit `requiredApiCapabilities` dans le [serveur Admin](server/package.json) du commit testé et le compare aux [réponses fictives DEV et PROD](server/tests/fixtures/business-api.json). Modifier les besoins uniquement quand le serveur utilise une nouvelle fonction du Back. Le contrôle bloque une déclaration absente, une fonction manquante, une DEV indisponible ou une sauvegarde PROD non validée. Il reste simulé et ne vérifie pas Render.
 
 ## Préparer le rollback
 

@@ -1,6 +1,7 @@
 {
   "name": "epolia-admin-server",
   "private": true,
+  "requiredApiCapabilities": ["verifications"],
   "type": "module",
   "engines": {
     "node": "^24.15.0 || >=26.0.0"

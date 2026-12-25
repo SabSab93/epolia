@@ -89,14 +89,23 @@ if (step === "identify") {
   const server = env.SERVER_IMAGE;
   assert(/^sha256:[a-f0-9]{64}$/.test(server), "Unverified Admin server");
   const migrations = git("rev-parse", commit + ":server/prisma/migrations");
-  const inventory = JSON.parse(
-    readFileSync("scripts/simulated-api.json", "utf8"),
+  // Read the contract from the tested revision, even on a release branch.
+  const { requiredApiCapabilities: required } = JSON.parse(
+    git("show", commit + ":server/package.json"),
   );
-  const api = inventory[target === "prod" ? "prod" : "test"];
-  const required = inventory.requirements[version];
+  const api = JSON.parse(
+    readFileSync("server/tests/fixtures/business-api.json", "utf8"),
+  )[target];
   assert(
-    required?.length &&
-      required.every((item) => api.capabilities.includes(item)) &&
+    Array.isArray(required) &&
+      required.length > 0 &&
+      Array.isArray(api?.capabilities) &&
+      required.every(
+        (item) =>
+          typeof item === "string" &&
+          item.trim() &&
+          api.capabilities.includes(item),
+      ) &&
       /^[a-f0-9]{40}$/.test(api.commit) &&
       /^sha256:[a-f0-9]{64}$/.test(api.digest) &&
       (target === "prod" ? api.backup === "ready" : api.health === "ok"),
@@ -108,6 +117,7 @@ if (step === "identify") {
     image: env.BUILD_IMAGE,
     server,
     migrations,
+    required,
     api,
     planner: git("rev-parse", "HEAD"),
     run: env.GITHUB_RUN_ID,
@@ -145,9 +155,10 @@ if (step === "identify") {
         : "- PROD simulation only. No publication or database changes.",
       `- Dashboard: ${plan.image}`,
       `- Server: ${server}`,
+      `- Required API capabilities: ${required.join(", ")}`,
       `- Simulated API: ${api.version} / ${api.commit}`,
       `- Verified admin migration tree: ${migrations}`,
-      "- The business API compatibility check uses fixtures, not a live health check.",
+      "- The business API check uses simulated data. It does not contact Render.",
       "",
     ].join("\n"),
   );

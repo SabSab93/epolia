@@ -3,10 +3,11 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 
 const script = resolve('../scripts/admin-release.mjs')
 const cwd = mkdtempSync(join(tmpdir(), 'admin-release-'))
+const apiFixture = join(cwd, 'server/tests/fixtures/business-api.json')
 const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
 const git = (...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], {
@@ -26,13 +27,8 @@ beforeAll(() => {
     join(cwd, 'server/prisma/migrations/migration_lock.toml'),
     'provider = "postgresql"',
   )
-  mkdirSync(join(cwd, 'scripts'))
-  copyFileSync(resolve('../scripts/simulated-api.json'), join(cwd, 'scripts/simulated-api.json'))
-  const fixture = join(cwd, 'scripts/simulated-api.json')
-  const inventory = JSON.parse(readFileSync(fixture, 'utf8'))
-  // The ticket's example version exists only in this isolated rehearsal.
-  inventory.requirements['1.0.2'] = ['verifications']
-  writeFileSync(fixture, JSON.stringify(inventory))
+  mkdirSync(join(cwd, 'server/tests/fixtures'), { recursive: true })
+  copyFileSync(resolve('../server/package.json'), join(cwd, 'server/package.json'))
   // Simulate read-only GitHub Actions history inside the temporary repository.
   writeFileSync(
     join(cwd, 'gh'),
@@ -56,7 +52,7 @@ else process.exit(1)
     join(cwd, 'dashboard/package-lock.json'),
     JSON.stringify({ ...pkg, packages: { '': pkg } }),
   )
-  git('add', 'dashboard', 'server', 'scripts')
+  git('add', 'dashboard', 'server')
   git('commit', '-qm', 'Previous Admin')
   previous = git('rev-parse', 'HEAD')
   git('commit', '--allow-empty', '-qm', 'Dashboard')
@@ -68,6 +64,9 @@ else process.exit(1)
   git('add', 'server')
   git('commit', '-qm', 'New Admin migration')
   changed = git('rev-parse', 'HEAD')
+})
+beforeEach(() => {
+  copyFileSync(resolve('../server/tests/fixtures/business-api.json'), apiFixture)
 })
 afterAll(() => rmSync(cwd, { recursive: true, force: true }))
 
@@ -159,19 +158,17 @@ it('refuses PP tags and rollback requests', () => {
   expect(result.stderr).toContain('Invalid Admin rollback target')
 })
 
+function changeApi(target: 'dev' | 'prod', changes: Record<string, unknown>) {
+  const api = JSON.parse(readFileSync(apiFixture, 'utf8'))
+  Object.assign(api[target], changes)
+  writeFileSync(apiFixture, JSON.stringify(api))
+}
+
 it('invalidates a DEV plan after an API change', () => {
   const tag = 'dev-v1.0.2-rc0'
   const approved = { APPROVED_PLAN: plan(tag) }
-  const path = join(cwd, 'scripts/simulated-api.json')
-  const original = readFileSync(path, 'utf8')
-  try {
-    const fixture = JSON.parse(original)
-    fixture.test.digest = 'sha256:' + '5'.repeat(64)
-    writeFileSync(path, JSON.stringify(fixture))
-    expect(run('apply', tag, approved).stderr).toContain('Plan changed')
-  } finally {
-    writeFileSync(path, original)
-  }
+  changeApi('dev', { digest: 'sha256:' + '5'.repeat(64) })
+  expect(run('apply', tag, approved).stderr).toContain('Plan changed')
 })
 
 it('identifies both images in a single DEV receipt and refuses an unverified server', () => {
@@ -211,18 +208,15 @@ it('checks both Admin releases before a server rollback and refuses any migratio
   expect(check(commit, previous).status).toBe(0)
 })
 
-it('refuses an unknown Admin version or an API missing a required capability', () => {
-  const path = join(cwd, 'scripts/simulated-api.json')
-  const original = readFileSync(path, 'utf8')
-  try {
-    const fixture = JSON.parse(original)
-    fixture.requirements['1.0.2'] = fixture.requirements['0.2.0']
-    writeFileSync(path, JSON.stringify(fixture))
-    expect(run('plan', 'v1.0.2').stderr).toContain('Incompatible simulated API')
-    delete fixture.requirements['1.0.2']
-    writeFileSync(path, JSON.stringify(fixture))
-    expect(run('plan', 'dev-v1.0.2-rc0').stderr).toContain('Incompatible simulated API')
-  } finally {
-    writeFileSync(path, original)
-  }
+it.each([
+  ['dev', { capabilities: ['account'] }],
+  ['prod', { capabilities: ['account'] }],
+  ['dev', { health: 'unavailable' }],
+  ['prod', { backup: 'unknown' }],
+  ['prod', { digest: 'unverified' }],
+  ['dev', { commit: '' }],
+] as const)('rejects an incompatible %s API %j', (target, changes) => {
+  changeApi(target, changes)
+  const tag = target === 'dev' ? 'dev-v1.0.2-rc0' : 'v1.0.2'
+  expect(run('plan', tag).stderr).toContain('Incompatible simulated API')
 })
