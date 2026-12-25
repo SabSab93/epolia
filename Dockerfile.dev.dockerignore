@@ -1,0 +1,10 @@
+*
+!dashboard/package*.json
+!dashboard/tsconfig*.json
+!server/package*.json
+!server/tsconfig*.json
+!server/prisma.config.ts
+!server/prisma/schema.prisma
+!server/prisma/supabase-ca.crt
+!server/src/config/database.ts
+**/.env*

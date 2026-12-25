@@ -1,0 +1,10 @@
+FROM node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+
+USER node
+WORKDIR /app
+ARG APP
+COPY --chown=node:node ${APP}/ ./
+RUN npm ci --no-fund --no-audit && npm run --if-present prisma:generate
+
+CMD ["npm", "run", "dev"]
