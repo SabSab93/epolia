@@ -6,14 +6,13 @@ import { sessionToken } from './sessionCookie.ts';
 import { currentSession } from './session.ts';
 import { validPermissions } from './permissions.ts';
 import { teamInvitations } from './invitations.routes.ts';
-import {
-  recordsRouter,
-  type RecordsConnection,
-} from '../records/records.routes.ts';
+import type { BusinessConnection } from '../business/connection.ts';
+import { recordsRouter } from '../records/records.routes.ts';
+import { suggestionsRouter } from '../suggestions/suggestions.routes.ts';
 
 export function accessRouter(
   db: PrismaClient,
-  records?: RecordsConnection,
+  business?: BusinessConnection,
   project?: ProjectReader,
   instagram: RequestHandler = instagramReport({}),
 ) {
@@ -50,12 +49,12 @@ export function accessRouter(
   router.use(
     '/student-verifications',
     requirePermission('STUDENT_RECORDS'),
-    recordsRouter(records),
+    recordsRouter(business),
   );
   router.use(
     '/student-specialty-suggestions',
     requirePermission('SERVICES'),
-    (_req, res) => res.status(503).json({ code: 'BUSINESS_API_PENDING' }),
+    suggestionsRouter(business),
   );
 
   router.use('/team', requirePermission('FULL'));

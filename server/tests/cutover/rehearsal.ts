@@ -7,6 +7,7 @@ import { createApp } from '../../src/app.ts';
 import { enroll } from '../../src/modules/auth/enrollment.ts';
 import { db, owner, disconnect } from '../integration/fixture.ts';
 import { back, startBack } from './back.ts';
+import { checkSuggestions } from './suggestions.ts';
 import { checkInventory } from './inventory.ts';
 
 const { prisma } = back('./dist/prisma/client');
@@ -163,6 +164,9 @@ test('rehearse a separate internal identity, cutover, suspension and recovery', 
     'All legacy IDs accounted for. Independent passwords, MFA and sessions verified.',
   );
 
+  await checkSuggestions(candidate.api, student, admin, operator, member.auth);
+  t.diagnostic('Suggestions approved and rejected. Pending mail and authors preserved on retry.');
+
   const next = await createRecord(applicant.id);
   const result = await admin.patch(next.path).set(member.auth).send(decision).expect(200);
   const audit = {
@@ -232,6 +236,9 @@ test('rehearse a separate internal identity, cutover, suspension and recovery', 
   const restored = await startBack(signed);
   t.after(restored.stop);
   const recovered = connect(restored.origin);
+  const mailQueue = '/api/admin/student-specialty-suggestions?email=pending';
+  const queueAfterRestart = await recovered.get(mailQueue).set(operator.auth).expect(200);
+  assert.equal(queueAfterRestart.body.length, 2);
   await checkRevocation(recovered, restored.reviewers);
   await recovered.get(queue).set(operator.auth).expect(200);
   await recovered.patch(pending.path).set(member.auth).send(decision).expect(403);

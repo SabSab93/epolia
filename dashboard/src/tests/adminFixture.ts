@@ -2,7 +2,8 @@ import { vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 
 export function mockAdmin(
-  handler: (url: string, options: RequestInit) => Response | undefined = () => undefined,
+  handler: (url: string, options: RequestInit) => Response | Promise<Response> | undefined = () =>
+    undefined,
   permissions = ['FULL'],
   expiresIn = 3600,
 ) {

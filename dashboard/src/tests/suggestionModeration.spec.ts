@@ -49,6 +49,137 @@ async function logInToModeration(page: VueWrapper) {
 }
 
 describe('Modération des demandes de prestations', () => {
+  it.each(['/', '/administration'])('offers the queue to SERVICES alone at %s', async (path) => {
+    mockAdmin(undefined, ['SERVICES'])
+    const page = await openPage(path)
+    await submitLogin(page)
+    await vi.waitFor(() =>
+      expect(page.get('main a[href="' + pagePath + '"]').text()).toBe('Demandes de prestations'),
+    )
+    expect(page.get('main a[href="/administration/prestations"]').text()).toContain('À venir')
+    expect(page.get('main').text()).not.toContain('Dossiers étudiants')
+  })
+
+  it('discards a late queue after catalog access is revoked', async () => {
+    let finish!: (response: Response) => void
+    const late = new Promise<Response>((resolve) => {
+      finish = resolve
+    })
+    mockAdmin((url) => {
+      if (url === queuePath) return late
+      if (url.endsWith('/catalog')) return new Response(null, { status: 403 })
+    })
+    const page = await openPage()
+    await logInToModeration(page)
+    finish(Response.json([request]))
+    await flushPromises()
+    expect(page.text()).toContain('Accès aux demandes refusé')
+    expect(page.text()).not.toContain(request.name)
+    expect(page.text()).not.toContain('Chargement')
+  })
+
+  it.each([401, 403])('clears private text on catalog failure %i', async (status) => {
+    let calls = 0
+    mockAdmin((url) => {
+      if (url === queuePath) return Response.json([request])
+      if (url.endsWith('/catalog') && calls++ > 0) return new Response(null, { status })
+    })
+    const page = await openPage()
+    await logInToModeration(page)
+    await page.get('button[aria-label^="Refuser"]').trigger('click')
+    await page.get('textarea').setValue('Private draft')
+    await page
+      .findAll('button')
+      .find((button) => button.text() === 'Actualiser le catalogue')!
+      .trigger('click')
+    await flushPromises()
+    expect(page.text()).not.toContain(request.name)
+    expect(page.find('textarea').exists()).toBe(false)
+    expect(page.text()).not.toContain('Catalogue indisponible')
+  })
+
+  it('allows selection when the matching service appears after refresh', async () => {
+    const item = {
+      id: 'hors-cesu-123',
+      domainId,
+      family: 'Beauté et maquillage',
+      label: request.name,
+    }
+    let catalog: (typeof item)[] = []
+    mockAdmin((url) => {
+      if (url === queuePath) return Response.json([request])
+      if (url.endsWith('/catalog')) return Response.json(catalog)
+    })
+    const page = await openPage()
+    await logInToModeration(page)
+    await page.get('button[aria-label^="Approuver"]').trigger('click')
+    expect(page.text()).toContain('Aucune prestation du même nom')
+    expect(page.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    catalog = [item]
+    await page
+      .findAll('button')
+      .find((button) => button.text() === 'Actualiser le catalogue')!
+      .trigger('click')
+    await flushPromises()
+    await page.get('select').setValue(item.id)
+    expect(page.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+    await page
+      .findAll('button')
+      .find((button) => button.text() === 'Annuler')!
+      .trigger('click')
+    expect(document.activeElement).toBe(page.get('button[aria-label^="Approuver"]').element)
+  })
+
+  it('reloads a saved refusal from the email queue after signing back in', async () => {
+    const rejectionReason = 'Sample rejection'
+    mockAdmin(
+      (url) => {
+        if (url === queuePath + '?email=pending')
+          return Response.json([
+            { ...request, status: 'REJECTED', reviewedAt: date, rejectionReason },
+          ])
+      },
+      ['SERVICES'],
+    )
+    const page = await openPage()
+    await logInToModeration(page)
+    async function readQueue() {
+      await page
+        .findAll('button')
+        .find((button) => button.text() === 'E-mails en attente')!
+        .trigger('click')
+      await flushPromises()
+      expect(page.text()).toContain(rejectionReason)
+    }
+    await readQueue()
+    await page
+      .findAll('button')
+      .find((button) => button.text() === 'Se déconnecter')!
+      .trigger('click')
+    await vi.waitFor(() => expect(page.get('h1').text()).toBe('Connexion administrateur'))
+    expect(page.text()).not.toContain(rejectionReason)
+    await submitLogin(page)
+    await flushPromises()
+    if (page.find('main a[href="' + pagePath + '"]').exists())
+      await page.get('main a[href="' + pagePath + '"]').trigger('click')
+    await vi.waitFor(() => expect(page.get('h1').text()).toBe('Demandes de prestations'))
+    await readQueue()
+  })
+
+  it('distinguishes an unavailable catalog from a missing match', async () => {
+    mockAdmin((url) => {
+      if (url === queuePath) return Response.json([request])
+      if (url.endsWith('/catalog'))
+        return Response.json({ code: 'BUSINESS_API_PENDING' }, { status: 503 })
+    })
+    const page = await openPage()
+    await logInToModeration(page)
+    await page.get('button[aria-label^="Approuver"]').trigger('click')
+    expect(page.text()).toContain('Catalogue indisponible')
+    expect(page.text()).not.toContain('Aucune prestation du même nom')
+    expect(page.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+  })
+
   it('rejects direct moderation access without the services grant', async () => {
     const fetchStub = mockAdmin(undefined, ['MARKETING'])
     const page = await openPage()

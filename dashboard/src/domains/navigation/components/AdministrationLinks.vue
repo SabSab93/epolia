@@ -7,11 +7,10 @@
   />
 
   <QuickAccessCard
-    v-if="upcoming && canVisit(session, sections.suggestions.path)"
+    v-if="!upcoming && canVisit(session, sections.suggestions.path)"
     :label="sections.suggestions.title"
     :to="sections.suggestions.path"
     :icon="IconRequests"
-    upcoming
   />
   <QuickAccessCard
     v-if="upcoming && canVisit(session, sections.services.path)"

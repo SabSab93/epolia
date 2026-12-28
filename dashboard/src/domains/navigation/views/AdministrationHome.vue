@@ -1,7 +1,10 @@
 <template>
   <div class="grid grid-cols-1 gap-epolia-lg">
     <BaseTitle level="h1">{{ administration.title }}</BaseTitle>
-    <div v-if="session.allows('STUDENT_RECORDS')" class="admin-access-grid">
+    <div
+      v-if="session.allows('STUDENT_RECORDS') || session.allows('SERVICES')"
+      class="admin-access-grid"
+    >
       <AdministrationLinks :session="session" />
     </div>
     <div v-if="session.allows('SERVICES') || session.allows('REPORTS')" class="grid gap-epolia-sm">

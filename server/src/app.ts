@@ -5,7 +5,7 @@ import type { PrismaClient } from '@prisma/client';
 import { accessRouter } from './modules/auth/access.routes.ts';
 import { invitationActivation } from './modules/auth/invitations.routes.ts';
 import { authRouter } from './modules/auth/auth.routes.ts';
-import type { RecordsConnection } from './modules/records/records.routes.ts';
+import type { BusinessConnection } from './modules/business/connection.ts';
 
 const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
   const status =
@@ -16,7 +16,7 @@ const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
 export function createApp(
   db?: PrismaClient,
   key?: Buffer,
-  records?: RecordsConnection,
+  business?: BusinessConnection,
   project?: ProjectReader,
   instagram?: express.RequestHandler,
 ) {
@@ -39,7 +39,7 @@ export function createApp(
     app.use(
       '/api/admin',
       authRouter(db, key),
-      accessRouter(db, records, project, instagram),
+      accessRouter(db, business, project, instagram),
     );
   }
   app.use((_req, res) => {
