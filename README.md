@@ -1,41 +1,45 @@
 # Epolia Admin
 
-[Ouvrir la DEV](https://epolia-admin-dev-sabristis-projects.vercel.app/administration/connexion) · [Voir le tableau GitHub](https://github.com/users/SabSab93/projects/7)
+Epolia Admin est l’outil d’administration de l’équipe Epolia. Il permet de suivre le projet et de traiter les dossiers selon les droits de chaque membre.
 
-## Démarrer sur le Mac
+Ce dépôt contient le tableau de bord développé avec Vue.js et le serveur Express qui gère les accès.
 
-Installer Node 24 avec npm et ouvrir Docker Desktop. Vérifier que `server/.env` est prêt.
+## Prérequis
 
-<details>
-<summary>Première installation sur un Mac</summary>
+Avant de commencer, assurez-vous de disposer des éléments suivants.
 
-Préparer `server/.env` à partir de [server/.envtemplate](server/.envtemplate) si le fichier manque. Conserver `PORT=3001` et le bloc DEV avec `ADMIN_ENV=dev`. Retirer les valeurs locales en double. Récupérer `ADMIN_SUPABASE_REF`, `ADMIN_DATABASE_URL` et `ADMIN_FACTOR_KEY` auprès de l’équipe par un canal sécurisé. Utiliser le rôle `admin_runtime` et laisser `ADMIN_MIGRATION_URL` commentée. Garder ce fichier hors de Git.
+- [Git](https://git-scm.com/)
+- [Node.js](https://nodejs.org/) 24
+- npm, inclus avec Node.js
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) avec Docker Compose
 
-Le premier lancement installe les dépendances dans Docker. Les changements dans les dossiers `src/` sont pris en compte automatiquement. Relancer la commande après une modification des dépendances ou de la configuration.
+## Installation
 
-</details>
+Clonez le dépôt et accédez au dossier du projet.
 
-Ouvrir un terminal dans le dossier qui contient les dépôts Epolia.
-
-```sh
+```bash
+git clone https://github.com/SabSab93/epolia.git epolia-admin
 cd epolia-admin
+```
+
+Créez le fichier de configuration locale du serveur.
+
+```bash
+cp -n server/.envtemplate server/.env
+```
+
+## Lancement de l’application en local
+
+Ouvrez Docker Desktop, puis lancez la commande suivante à la racine du projet. Docker Compose installe les dépendances et démarre le serveur et le tableau de bord.
+
+```bash
 npm run dev
 ```
 
-Quand Vite est prêt, ouvrir [l’Admin local](http://127.0.0.1:5174/) et utiliser son compte Admin DEV avec son code à six chiffres. **Ctrl+C** arrête les deux services.
+Le tableau de bord est accessible sur [http://127.0.0.1:5174](http://127.0.0.1:5174).
 
-Docker Compose démarre Vue et Express sur le Mac. **Les données sont partagées avec la DEV** via Supabase Admin. Les changements de code restent locaux. Le démarrage ne lance aucune migration.
+La configuration par défaut permet d’afficher l’écran de connexion. Pour vous connecter, configurez l’accès à la base Admin DEV partagée dans `server/.env` en suivant la documentation technique.
 
-<details>
-<summary>Connexion indisponible</summary>
+## Documentation technique
 
-Vérifier [la santé du serveur via le tableau de bord](http://127.0.0.1:5174/api/health). La réponse attendue est `{"status":"ok"}`. Sinon, vérifier Docker Desktop et le terminal. Si le serveur répond, vérifier les paramètres de la DEV dans `server/.env` et la disponibilité de Supabase. Une actualisation du navigateur demande une nouvelle connexion.
-
-</details>
-
-## Guides
-
-- [Inviter un membre, gérer les droits et vérifier les dossiers](docs/bascule-comptes-admin.md)
-- [Suivre les sprints, les livraisons et les visites Instagram](docs/pilotage.md)
-- [Publier une version et revenir en arrière](DEPLOIEMENTS.md#livrer-une-version-admin)
-- [Composants et styles du tableau de bord](dashboard/docs/design-system.md)
+Pour plus d’informations sur le projet, sa configuration et les conventions de développement, référez-vous à la [documentation technique d’Epolia](https://github.com/SabSab93/epolia-doc).
