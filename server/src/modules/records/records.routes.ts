@@ -1,39 +1,10 @@
-import {
-  createHash,
-  createPrivateKey,
-  randomUUID,
-  type KeyObject,
-} from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type Response } from 'express';
-import jwt from 'jsonwebtoken';
+import type { BusinessConnection } from '../business/connection.ts';
+import { forward, uuid } from '../business/forward.ts';
 
 const base = '/api/admin/student-verifications';
-const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const date = /^20\d{2}-\d{2}-\d{2}$/;
-
-export interface RecordsConnection {
-  target: string;
-  businessApi: string;
-  key: KeyObject;
-  vercel: boolean;
-}
-
-export function recordsConnection(
-  target: string,
-  businessApi: string,
-  pem?: string,
-  vercel = false,
-) {
-  if (pem === undefined) return;
-  const key = createPrivateKey(pem.replaceAll('\\n', '\n'));
-  if (
-    key.asymmetricKeyType !== 'rsa' ||
-    (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048
-  )
-    throw new Error('Invalid records signing key');
-  return { target, businessApi, key, vercel };
-}
 
 function decision(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return;
@@ -136,111 +107,65 @@ const errors = new Set([
   'STUDENT_DOCUMENT_SCAN_NOT_CLEAN',
 ]);
 
-async function forward(
-  connection: RecordsConnection,
+function forwardRecord(
+  connection: BusinessConnection,
   req: Request,
   res: Response,
 ) {
   const op = operation(req, connection.vercel);
   if (!op) return res.status(400).json({ code: 'VALIDATION_ERROR' });
-  const { id: actor, expiresAt } = res.locals.account;
-  const now = Math.floor(Date.now() / 1000);
-  const exp = Math.min(now + 30, Math.floor(expiresAt.getTime() / 1000));
-  if (exp <= now) return res.sendStatus(401);
-  const requestId = randomUUID();
-  res.set('X-Request-Id', requestId);
-  const proof = jwt.sign(
-    {
-      scope: 'STUDENT_RECORDS',
-      method: req.method,
-      path: op.url,
-      digest: createHash('sha256')
-        .update(op.body ?? '')
-        .digest('hex'),
-      iat: now,
-      exp,
-    },
-    connection.key,
-    {
-      algorithm: 'RS256',
-      subject: actor,
-      jwtid: requestId,
-      issuer: 'epolia-admin:' + connection.target,
-      audience: 'epolia-back:' + connection.target,
+  return forward(
+    connection,
+    req,
+    res,
+    'STUDENT_RECORDS',
+    op,
+    errors,
+    async (upstream) => {
+      if (op.file) {
+        const file = upstream.headers
+          .get('content-disposition')
+          ?.match(
+            /^attachment;\s*filename=("?)(justificatif\.(?:pdf|jpg|png))\1$/,
+          )?.[2];
+        if (
+          !upstream.body ||
+          !file ||
+          upstream.headers.get('content-type') !== 'application/octet-stream'
+        )
+          throw new Error('Unexpected document');
+        res.attachment(file).type('application/octet-stream');
+        await pipeline(upstream.body, res);
+        return;
+      }
+      const data = await upstream.json();
+      if (!req.params.id) {
+        const { items, nextCursor } = data;
+        if (
+          !Array.isArray(items) ||
+          items.length > 50 ||
+          !(
+            nextCursor === null ||
+            (typeof nextCursor === 'string' && uuid.test(nextCursor))
+          )
+        )
+          throw new Error('Unexpected page');
+        return res.json({ items: items.map(reviewable), nextCursor });
+      }
+      if (
+        typeof req.params.id !== 'string' ||
+        data.id !== req.params.id.toLowerCase()
+      )
+        throw new Error('Unexpected record');
+      if (!op.body) return res.json(reviewable(data));
+      const { id, status, validFrom, validUntil } = data;
+      if (status !== req.body.status) throw new Error('Unexpected decision');
+      return res.json({ id, status, validFrom, validUntil });
     },
   );
-  const controller = new AbortController();
-  res.on('close', () => controller.abort());
-  try {
-    const upstream = await fetch(connection.businessApi + op.url, {
-      method: req.method,
-      body: op.body,
-      redirect: 'error',
-      headers: {
-        Authorization: 'Bearer ' + proof,
-        ...(op.body ? { 'Content-Type': 'application/json' } : {}),
-      },
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
-    });
-    if (upstream.status !== 200) {
-      if (upstream.status === 401 || upstream.status === 403) {
-        await upstream.body?.cancel();
-        return res.status(503).json({ code: 'BUSINESS_API_ACCESS_DENIED' });
-      }
-      if ([400, 404, 409].includes(upstream.status)) {
-        const { code } = await upstream.json();
-        if (errors.has(code)) return res.status(upstream.status).json({ code });
-      }
-      await upstream.body?.cancel();
-      return res.status(503).json({ code: 'BUSINESS_API_UNAVAILABLE' });
-    }
-    if (op.file) {
-      const file = upstream.headers
-        .get('content-disposition')
-        ?.match(
-          /^attachment;\s*filename=("?)(justificatif\.(?:pdf|jpg|png))\1$/,
-        )?.[2];
-      if (
-        !upstream.body ||
-        !file ||
-        upstream.headers.get('content-type') !== 'application/octet-stream'
-      )
-        throw new Error('Unexpected document');
-      res.attachment(file).type('application/octet-stream');
-      await pipeline(upstream.body, res);
-      return;
-    }
-    const data = await upstream.json();
-    if (!req.params.id) {
-      const { items, nextCursor } = data;
-      if (
-        !Array.isArray(items) ||
-        items.length > 50 ||
-        !(
-          nextCursor === null ||
-          (typeof nextCursor === 'string' && uuid.test(nextCursor))
-        )
-      )
-        throw new Error('Unexpected page');
-      return res.json({ items: items.map(reviewable), nextCursor });
-    }
-    if (
-      typeof req.params.id !== 'string' ||
-      data.id !== req.params.id.toLowerCase()
-    )
-      throw new Error('Unexpected record');
-    if (!op.body) return res.json(reviewable(data));
-    const { id, status, validFrom, validUntil } = data;
-    if (status !== req.body.status) throw new Error('Unexpected decision');
-    return res.json({ id, status, validFrom, validUntil });
-  } catch {
-    // A lost response can mean a committed decision. Never retry a write here.
-    if (!res.headersSent && !res.destroyed)
-      res.status(503).json({ code: 'BUSINESS_API_UNAVAILABLE' });
-  }
 }
 
-export function recordsRouter(connection?: RecordsConnection) {
+export function recordsRouter(connection?: BusinessConnection) {
   const router = Router();
   if (!connection) {
     router.use((_req, res) =>
@@ -248,7 +173,8 @@ export function recordsRouter(connection?: RecordsConnection) {
     );
     return router;
   }
-  const handle = (req: Request, res: Response) => forward(connection, req, res);
+  const handle = (req: Request, res: Response) =>
+    forwardRecord(connection, req, res);
   router.get('/', handle);
   router.get('/:id', handle);
   router.get('/:id/document', handle);

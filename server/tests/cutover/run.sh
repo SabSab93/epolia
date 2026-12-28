@@ -38,9 +38,12 @@ url="postgresql://postgres:only-in-tests@127.0.0.1:$port/epolia_records_test"
   psql -X -v ON_ERROR_STOP=1 -d epolia_records_test -1 \
     -c 'GRANT SELECT ON users, user_roles, user_profiles, student_profiles, student_educations,
         student_verifications, student_verification_object_cleanup TO api_runtime;
+        GRANT SELECT ON non_cesu_service_candidates TO api_runtime;
+        GRANT INSERT, SELECT, UPDATE ON student_specialty_suggestions TO api_runtime;
         GRANT UPDATE ON users, student_profiles, student_verifications TO api_runtime;
         GRANT INSERT, UPDATE ON student_verification_object_cleanup TO api_runtime;' \
-    -f prisma/staged/student_record_actions/migration.sql
+    -f prisma/staged/student_record_actions/migration.sql \
+    -f prisma/staged/student_suggestion_actions/migration.sql
 )
 export DATABASE_URL="$url"
 export ADMIN_DATABASE_URL="postgresql://admin_runtime:test-admin@127.0.0.1:$port/epolia_admin_test?schema=admin"

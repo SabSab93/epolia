@@ -4,7 +4,7 @@ import { createApp } from './app.ts';
 import { readConfig } from './config/env.ts';
 import { factorKey } from './modules/auth/factor.ts';
 import { createPrismaClient } from './prisma/client.ts';
-import { recordsConnection } from './modules/records/records.routes.ts';
+import { businessConnection } from './modules/business/connection.ts';
 
 export function createServerApp(env: NodeJS.ProcessEnv) {
   const { target, businessApi } = readConfig(env);
@@ -22,7 +22,7 @@ export function createServerApp(env: NodeJS.ProcessEnv) {
     db,
     key,
     businessApi
-      ? recordsConnection(
+      ? businessConnection(
           target,
           businessApi,
           env.ADMIN_RECORDS_PRIVATE_KEY,

@@ -49,15 +49,16 @@ describe('Tableau de bord', () => {
   it('places available operations first and keeps keyboard links in visual order', async () => {
     const { page } = await openPage()
     const links = page.findAll('.admin-access-grid a')
-    expect(links.slice(0, 6).map((link) => link.text())).toEqual([
+    expect(links.slice(0, 7).map((link) => link.text())).toEqual([
       'Suivi des sprints',
       'Livraisons DORA',
       'Visites depuis Instagram',
       'Campagne Instagram',
       'Dossiers étudiants',
+      'Demandes de prestations',
       'Accès de l’équipe',
     ])
-    expect(links.slice(6).every((link) => link.text().includes('À venir'))).toBe(true)
+    expect(links.slice(7).every((link) => link.text().includes('À venir'))).toBe(true)
     expect(links.every((link) => link.attributes('tabindex') === undefined)).toBe(true)
   })
 

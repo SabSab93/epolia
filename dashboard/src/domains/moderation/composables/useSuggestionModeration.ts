@@ -34,13 +34,13 @@ const emailResults: Record<SuggestionEmailStatusTypes, string> = {
 }
 
 function nameKey(name: string) {
-  // Même normalisation que celle utilisée pour le rapprochement dans Back #71.
+  // Match the normalization used by the business API.
   return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
 export function useSuggestionModeration(session: AdminSessionTypes) {
   const queueHeading = useTemplateRef<HTMLElement>('queue-heading')
-  const requests = new AbortController()
+  let requests = new AbortController()
 
   const queue = ref<QueueTypes>('review')
   const suggestions = shallowRef<ISuggestionDto[]>([])
@@ -90,14 +90,25 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
     }
   }
 
+  function clearPrivateData() {
+    requests.abort()
+    suggestions.value = []
+    catalog.value = []
+    cursor.value = undefined
+    emailStatuses.value = {}
+    notice.value = ''
+    catalogError.value = ''
+    loading.value = false
+    loadingCatalog.value = false
+    savingId.value = undefined
+    resetEditor()
+  }
+
   watch(
     session.signedIn,
     (signedIn) => {
       if (signedIn) return
-      requests.abort()
-      suggestions.value = []
-      catalog.value = []
-      resetEditor()
+      clearPrivateData()
     },
     { flush: 'sync', immediate: true },
   )
@@ -117,9 +128,8 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
       return true
     }
     if (error.status === 403) {
-      suggestions.value = []
-      catalog.value = []
-      resetEditor()
+      clearPrivateData()
+      requests = new AbortController()
       queueError.value = 'Accès aux demandes refusé.'
       void session.refresh()
       return true
@@ -167,11 +177,10 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
     try {
       const services = await loadModerationCatalog(signal)
       if (!signal.aborted) catalog.value = services
-    } catch {
-      if (!signal.aborted) {
-        catalog.value = []
-        catalogError.value = 'Catalogue indisponible. Actualisez-le pour pouvoir approuver.'
-      }
+    } catch (error) {
+      if (signal.aborted || handleAccessError(error)) return
+      catalog.value = []
+      catalogError.value = 'Catalogue indisponible. Actualisez-le pour pouvoir approuver.'
     } finally {
       if (!signal.aborted) loadingCatalog.value = false
     }

@@ -46,7 +46,10 @@
             :icon="IconCalendar"
           />
         </DashboardSection>
-        <DashboardSection v-if="allows('STUDENT_RECORDS')" :title="administration.title">
+        <DashboardSection
+          v-if="allows('STUDENT_RECORDS') || allows('SERVICES')"
+          :title="administration.title"
+        >
           <AdministrationLinks :session="session" />
         </DashboardSection>
         <DashboardSection v-if="canVisit(session, team.path)" title="Équipe">

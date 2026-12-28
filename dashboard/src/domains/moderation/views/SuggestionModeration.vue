@@ -74,7 +74,11 @@
         </p>
       </div>
       <p v-if="queueError" role="alert" class="admin-error">{{ queueError }}</p>
-      <p v-if="queue === 'review' && catalogError" role="alert" class="admin-error">
+      <p
+        v-if="queue === 'review' && catalogError && (!queueError || suggestions.length)"
+        role="alert"
+        class="admin-error"
+      >
         {{ catalogError }}
       </p>
 
@@ -140,8 +144,8 @@
                     </select>
                   </label>
                   <p v-else-if="!loadingCatalog && !catalogError">
-                    Ajoutez d’abord la prestation avec le même nom dans ce domaine, puis actualisez
-                    le catalogue.
+                    Aucune prestation du même nom dans ce domaine. Une fois la prestation ajoutée au
+                    catalogue, actualisez-le pour approuver la demande.
                   </p>
                 </template>
                 <div v-else class="grid gap-epolia-xs">

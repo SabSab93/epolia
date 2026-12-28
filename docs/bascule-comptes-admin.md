@@ -24,6 +24,14 @@ Le serveur Admin vérifie le compte interne, puis adresse la demande signée au 
 3. Si la réponse est interrompue, choisir **Vérifier le dossier** avant de réessayer. Une seule décision doit être conservée. Contrôler le résultat côté étudiant.
 4. Retirer le droit au compte de test et vérifier que l’accès direct est refusé. Un étudiant ayant la même adresse conserve son propre compte et ne peut pas traiter le dossier.
 
+## Examiner une proposition de prestation
+
+Avec **Prestations** ou **Accès complet**, ouvrir **Administration Epolia → Demandes de prestations**. Le serveur vérifie les droits à chaque lecture et décision. Le droit **Dossiers étudiants** seul ne suffit pas. Le [raccordement Back](https://github.com/SabSab93/epolia-back/blob/main/CATALOG_SUGGESTIONS.md) nécessite une activation distincte en DEV, après validation. La PROD reste indisponible pour ces échanges.
+
+- Pour approuver, attendre la présence au catalogue d’une prestation de même nom dans le bon domaine. Actualiser le catalogue et vérifier l’entrée. La gestion directe du catalogue reste à venir.
+- Pour refuser, indiquer uniquement le motif destiné à l’étudiant. Vérifier la file **E-mails en attente** avant toute reprise après une interruption. Une relance conserve le motif et la décision. Une acceptation par le fournisseur ne garantit pas la réception en boîte.
+- Le test à deux serveurs ci-dessous crée deux propositions fictives, contrôle les habilitations, l’approbation, le refus et la reprise avec envoi désactivé. Il vérifie la file après redémarrage du Back.
+
 ## Premier accès et récupération
 
 Sur une base de test isolée, `node src/provision.ts bootstrap` depuis `server/` crée le premier compte complet si la base est vide. Après vérification d’identité, `recover` remplace le mot de passe et le facteur, conserve les droits et invalide les sessions. Réserver ces commandes au responsable du provisionnement avec la connexion de migration et la clé de chiffrement correspondante.
@@ -63,4 +71,4 @@ Le test doit afficher `pass 1`, `fail 0` puis `server stopped`. Les refus 401 et
 2. **Vérifier l’état sûr.** Le responsable peut gérer l’équipe. Les dossiers sont indisponibles pour lui (503). L’agent révoqué et l’ancien accès public restent bloqués. Conserver les décisions et leurs traces. Ne restaurer ni une ancienne liste d’habilitations ni une sauvegarde par-dessus les données. Ne jamais annuler une migration Prisma.
 3. **Reprendre après correction et validation.** Vérifier les versions compatibles et les droits actuels, rétablir l’accès signé côté Back puis Admin et refaire les contrôles avec un dossier fictif. Vérifier que seules les personnes encore habilitées peuvent décider et que les auteurs historiques sont inchangés.
 
-Cette procédure suspend uniquement le traitement des justificatifs. Les autres fonctions historiques du Back, comme les signalements et les prestations, restent à valider séparément.
+Les clés sont communes aux deux échanges signés. Les retirer suspend également la modération des prestations. Pour suspendre uniquement les prestations, désactiver leur indicateur sur le Back après accord. Conserver les traces et vérifier que les comptes publics ne retrouvent aucun accès.

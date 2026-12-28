@@ -10,7 +10,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../../src/app.ts';
 import { startSession } from '../../src/modules/auth/session.ts';
-import { recordsConnection } from '../../src/modules/records/records.routes.ts';
+import { businessConnection } from '../../src/modules/business/connection.ts';
 import { db, owner, disconnect } from './fixture.ts';
 
 after(disconnect);
@@ -20,7 +20,7 @@ test('delegates only authorized records actions and filters business responses',
     modulusLength: 2048,
   });
   const origin = 'http://127.0.0.1:3000';
-  const connection = recordsConnection(
+  const connection = businessConnection(
     'local',
     origin,
     privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
