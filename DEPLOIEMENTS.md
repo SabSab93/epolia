@@ -45,8 +45,13 @@ Ouvre **Actions → Deployment** dans le [Back](https://github.com/SabSab93/epol
 
 ## Préparer le rollback
 
-Le retour en arrière est simulé. Le site et les données restent inchangés.
+**Retour réel sur Vercel** pour l’Admin DEV et PROD et le Front PP. Le Back et les autres cibles Front restent en simulation. Pour un exercice sans impact, choisis **Rollback Test**.
 
-1. Ouvre **Actions → Rollback → Run workflow** sur `main`. Choisis l’environnement (`test` pour la DEV du Back) et laisse les autres champs vides.
-2. Dans **Execute Plan**, compare la version actuelle (**Active**) et la précédente (**Restore**).
-3. En DEV ou PP, relance avec le code du plan dans **Confirmation**. En PROD, valide avec **Review deployments → Approve and deploy**.
+1. Ouvre **Actions → Rollback → Run workflow** sur `main`. Choisis la cible et laisse les autres champs vides. Si tu passes par le commentaire de la PR de release, recopie son **Delivery ID**.
+2. Dans **Execute Plan**, vérifie le domaine, la version active, la précédente et les changements. Arrête-toi si tu as un doute.
+3. En DEV ou PP, relance **Run workflow** avec le même compte, la même cible et le code du plan dans **Confirmation**. En PROD, valide **Review deployments → Approve and deploy**.
+4. Vérifie **Execute Apply**, la version sur le site et la connexion. Si une erreur survient après la demande de bascule, vérifie d’abord le domaine dans Vercel.
+
+Il faut deux livraisons vérifiables du même environnement. Un ancien plan, un tag déplacé ou une modification du schéma Admin bloque le retour. Aucune migration n’est annulée.
+
+Pour annuler le code d’une PR fusionnée, utilise **Revert** sur sa page GitHub puis teste et fusionne la PR inverse. Une version publiée par tag demande une action de livraison séparée.

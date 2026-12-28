@@ -15,6 +15,6 @@ permissions:
 
 jobs:
   rehearsal:
-    uses: SabSab93/epolia-back/.github/workflows/rollback-rehearsal.yml@f7e9bcc35a21396fe3c085de495de299da11da5c
+    uses: SabSab93/epolia-back/.github/workflows/rollback-rehearsal.yml@6c9330eafbb5e80cb546d03ae5a6ed94c4ace32f
     with:
-      revision: f7e9bcc35a21396fe3c085de495de299da11da5c
+      revision: 6c9330eafbb5e80cb546d03ae5a6ed94c4ace32f
