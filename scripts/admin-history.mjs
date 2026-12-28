@@ -27,7 +27,7 @@ function recent(target, rollback = false) {
       if (
         rollback
           ? run.head_branch !== "main" ||
-            run.display_title !== "Rollback / " + target + " / apply"
+            run.display_title !== "Rollback / " + target + " / restore"
           : !run.head_branch?.startsWith(prefix)
       )
         continue;

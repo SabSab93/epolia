@@ -18,6 +18,7 @@ const git = (...args: string[]) =>
 let commit: string
 let previous: string
 let changed: string
+let schemaChanged: string
 
 beforeAll(() => {
   git('init', '-q')
@@ -35,7 +36,7 @@ beforeAll(() => {
     `#!/usr/bin/env node
 const url = process.argv[3]
 const dev={id:9,run_attempt:1,event:'push',path:'.github/workflows/admin-release.yml',conclusion:'success',head_branch:'dev-v1.0.2-rc0',head_sha:process.env.DEV_COMMIT || process.env.GITHUB_SHA,updated_at:'2026-01-03'}
-const rollback={id:10,event:'workflow_dispatch',path:'.github/workflows/rollback.yml',head_branch:'main',conclusion:'success',run_attempt:1,display_title:"Rollback / dev / apply",updated_at:'2026-01-02'}
+const rollback={id:10,event:'workflow_dispatch',path:'.github/workflows/rollback.yml',head_branch:'main',conclusion:'success',run_attempt:1,display_title:"Rollback / dev / restore",updated_at:'2026-01-02'}
 const old={...dev,id:8,head_sha:process.env.PREVIOUS,head_branch:'dev-v0.0.1-rc0',updated_at:'2026-01-01'}
 function runs(list){console.log(JSON.stringify({workflow_runs:list,total_count:list.length}))}
 if(url.includes('admin-release.yml'))runs([old,{...dev,conclusion:'failure',run_attempt:2}])
@@ -64,6 +65,11 @@ else process.exit(1)
   git('add', 'server')
   git('commit', '-qm', 'New Admin migration')
   changed = git('rev-parse', 'HEAD')
+  git('checkout', '-q', '--detach', previous)
+  writeFileSync(join(cwd, 'server/prisma/schema.prisma'), '// changed')
+  git('add', 'server')
+  git('commit', '-qm', 'Schema only')
+  schemaChanged = git('rev-parse', 'HEAD')
   git('checkout', '-q', '--detach', previous)
 })
 beforeEach(() => {
@@ -230,6 +236,7 @@ it('checks both Admin releases before a server rollback and refuses any migratio
   expect(check(commit).status).toBe(0)
   expect(readFileSync(join(cwd, 'rollback-report'), 'utf8')).toContain(commit + ' → ' + previous)
   expect(check(changed).stderr).toContain('Admin migrations differ')
+  expect(check(schemaChanged).status).not.toBe(0)
   expect(check(commit, changed).stderr).toContain('Admin migrations differ')
   expect(check(commit, previous).status).toBe(0)
 })
