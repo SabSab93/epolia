@@ -54,24 +54,23 @@ export async function forward(
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
     });
     if (upstream.status !== 200) {
-      if (upstream.status === 401 || upstream.status === 403) {
-        await upstream.body?.cancel();
-        return res.status(503).json({ code: 'BUSINESS_API_ACCESS_DENIED' });
-      }
-      if (
-        [400, 404, 409].includes(upstream.status) ||
-        (scope === 'SERVICES' && upstream.status === 503)
-      ) {
+      if ([400, 404, 409].includes(upstream.status)) {
         const { code } = await upstream.json();
         if (errors.has(code)) return res.status(upstream.status).json({ code });
+        if (
+          scope === 'STUDENT_RECORDS' &&
+          upstream.status === 409 &&
+          code === 'STUDENT_DOCUMENT_SCAN_NOT_CLEAN'
+        )
+          return res.sendStatus(409);
+      } else {
+        await upstream.body?.cancel();
       }
-      await upstream.body?.cancel();
-      return res.status(503).json({ code: 'BUSINESS_API_UNAVAILABLE' });
+      return res.sendStatus(503);
     }
     return await success(upstream);
   } catch {
     // A lost response can mean a committed decision. Never retry a write here.
-    if (!res.headersSent && !res.destroyed)
-      res.status(503).json({ code: 'BUSINESS_API_UNAVAILABLE' });
+    if (!res.headersSent && !res.destroyed) res.sendStatus(503);
   }
 }

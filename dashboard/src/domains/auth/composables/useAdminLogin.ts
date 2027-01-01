@@ -16,7 +16,7 @@ export function useAdminLogin(session: AdminSessionTypes) {
   const passwordField = useTemplateRef<HTMLInputElement>('passwordField')
   const submitting = ref(false)
   const error = ref('')
-  const feedback = computed(() => error.value || session.message.value)
+  const feedback = computed(() => session.message.value || error.value)
   let timer: number | undefined
 
   onBeforeUnmount(() => {
@@ -72,10 +72,10 @@ export function useAdminLogin(session: AdminSessionTypes) {
       if (request.signal.aborted) return
       if (failure instanceof ApiError && [400, 401].includes(failure.status)) {
         error.value = challenge.value
-          ? 'Code incorrect ou déjà utilisé. Essayez le prochain code.'
+          ? 'Essayez le prochain code de votre application.'
           : 'Vérifiez votre adresse e-mail et votre mot de passe.'
       } else if (failure instanceof ApiError && failure.status === 429) {
-        error.value = 'Trop de tentatives. Réessayez dans quelques minutes.'
+        error.value = 'Veuillez patienter avant de réessayer.'
       } else {
         await restart('Connexion indisponible. Recommencez avec votre mot de passe.')
       }

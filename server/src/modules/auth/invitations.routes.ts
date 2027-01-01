@@ -107,6 +107,7 @@ export function invitationActivation(db: PrismaClient, key: Buffer) {
       limit: 30,
       standardHeaders: true,
       legacyHeaders: false,
+      handler: (_req, res) => res.sendStatus(429),
     }),
   );
   router.post(['/preview', '/activate'], async (req, res) => {
@@ -150,7 +151,7 @@ export function invitationActivation(db: PrismaClient, key: Buffer) {
       return res.sendStatus(400);
     }
     const step = verifiedStep(secret, code);
-    if (step === null) return res.status(422).json({ code: 'INVALID_CODE' });
+    if (step === null) return res.sendStatus(422);
     const passwordHash = await hashPassword(password);
     const factor = protectFactor(key, invitation.email, secret);
     const [result] = await db.$queryRaw<{ activated: boolean }[]>`

@@ -45,9 +45,9 @@ export function useInvitationActivation() {
     if (error instanceof ApiError && error.status === 410) {
       clear()
       feedback.value =
-        'Ce lien est expiré, révoqué, remplacé ou déjà utilisé. Demandez un nouveau lien si votre compte n’est pas encore actif.'
+        'Ce lien ne permet pas de continuer. Demandez une nouvelle invitation si nécessaire.'
     } else if (error instanceof ApiError && error.status === 429) {
-      feedback.value = 'Trop de tentatives. Réessayez dans une minute.'
+      feedback.value = 'Veuillez patienter avant de réessayer.'
     } else {
       feedback.value = 'Vérification indisponible. Vérifiez votre connexion et réessayez.'
     }
@@ -55,8 +55,7 @@ export function useInvitationActivation() {
   async function load() {
     if (!/^[\w-]{43}$/.test(token)) {
       clear()
-      feedback.value =
-        'Le lien est incomplet. Après connexion à Vercel, ouvrez à nouveau le lien reçu en entier.'
+      feedback.value = 'Rouvrez le lien complet reçu dans votre invitation.'
       return
     }
     const { signal } = request
@@ -87,6 +86,8 @@ export function useInvitationActivation() {
   }
   async function activate() {
     if (busy.value || !invitation.value) return
+    feedback.value = ''
+    invalidCode.value = false
     if (password.value !== confirmation.value) {
       mismatch.value = true
       await nextTick()
@@ -95,7 +96,6 @@ export function useInvitationActivation() {
     }
     const { signal } = request
     busy.value = true
-    feedback.value = ''
     try {
       await requestApi('/api/admin/invitations/activate', signal, {
         token,

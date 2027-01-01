@@ -12,7 +12,7 @@
       class="mx-auto w-full min-w-0 max-w-7xl px-epolia-md py-epolia-lg sm:px-epolia-xl lg:p-epolia-2xl"
     >
       <div aria-live="polite">
-        <p v-if="signedIn && message" class="mb-epolia-md">{{ message }}</p>
+        <p v-if="signedIn && message" role="alert" class="mb-epolia-md">{{ message }}</p>
       </div>
       <RouterView v-if="isPublicPage || allowed" />
     </main>

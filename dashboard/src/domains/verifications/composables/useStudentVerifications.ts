@@ -15,7 +15,6 @@ import { ApiError } from '@/shared/api/apiClient'
 const reviewConflicts: Readonly<Record<string, string>> = {
   STUDENT_VERIFICATION_ALREADY_REVIEWED:
     'Ce dossier a déjà été traité. Votre décision n’a pas été enregistrée.',
-  STUDENT_DOCUMENT_SCAN_NOT_CLEAN: 'Le résultat antivirus ne permet plus d’approuver ce dossier.',
   STUDENT_VERIFICATION_REVIEW_EXPIRED: 'Le délai d’examen est terminé.',
 }
 
@@ -60,7 +59,6 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   const loadingDetail = ref(false)
   const action = ref<DocumentActionTypes>()
   const accessDenied = ref(false)
-  const pendingSetup = ref(false)
   const retryDetail = ref(false)
   const queueError = ref('')
   const retryCursor = ref<string>()
@@ -129,16 +127,6 @@ export function useStudentVerifications(session: AdminSessionTypes) {
 
   function handleAccessError(error: unknown) {
     if (!(error instanceof ApiError)) return false
-    if (error.code === 'BUSINESS_API_PENDING') {
-      pendingSetup.value = true
-      clearSelection()
-      items.value = []
-      cursor.value = null
-      notice.value = ''
-      queueError.value = ''
-      focus('verification-queue-heading')
-      return true
-    }
     if (error.status === 401) {
       session.signOut(expiredSessionMessage)
       return true
@@ -166,8 +154,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
   }
 
   async function loadQueue(after?: string) {
-    if (!session.signedIn.value || loadingQueue.value || pendingSetup.value || accessDenied.value)
-      return
+    if (!session.signedIn.value || loadingQueue.value || accessDenied.value) return
     loadingQueue.value = true
     queueError.value = ''
     try {
@@ -190,16 +177,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
     } catch (error) {
       if (signal.aborted || handleAccessError(error)) return
       retryCursor.value = after
-      if (error instanceof ApiError && error.code === 'BUSINESS_API_ACCESS_DENIED')
-        queueError.value =
-          'Le serveur étudiant refuse la connexion de l’Admin. Le raccordement doit être vérifié. Aucun dossier n’a pu être consulté.'
-      else if (error instanceof ApiError && error.status === 503)
-        queueError.value =
-          'Le serveur des dossiers étudiants est indisponible. Réessayez dans quelques instants.'
-      else
-        queueError.value = after
-          ? 'La suite des dossiers n’a pas pu être chargée.'
-          : 'La liste n’a pas pu être chargée. Réessayez dans quelques instants.'
+      queueError.value = 'Impossible de charger les dossiers. Réessayez dans quelques instants.'
       if (after) focus('verification-retry')
     } finally {
       if (!signal.aborted) loadingQueue.value = false
@@ -407,7 +385,6 @@ export function useStudentVerifications(session: AdminSessionTypes) {
     datesInverted,
     canReject,
     accessDenied,
-    pendingSetup,
     retryDetail,
     queueError,
     retryCursor,

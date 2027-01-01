@@ -159,10 +159,7 @@ export function useSuggestionModeration(session: AdminSessionTypes) {
         cursor.value = undefined
         queueError.value = 'La liste a changé. Actualisez-la pour reprendre.'
       } else {
-        queueError.value =
-          error instanceof ApiError && error.code === 'BUSINESS_API_PENDING'
-            ? 'Demandes indisponibles. Le raccordement au serveur métier est en attente.'
-            : 'Les demandes n’ont pas pu être chargées. Réessayez.'
+        queueError.value = 'Les demandes ne sont pas disponibles pour le moment.'
       }
     } finally {
       if (!signal.aborted) loading.value = false

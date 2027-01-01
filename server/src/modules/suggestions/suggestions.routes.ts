@@ -6,7 +6,6 @@ const base = '/api/admin/student-specialty-suggestions';
 const catalog = '/api/education-catalog/candidates';
 const errors = new Set([
   'VALIDATION_ERROR',
-  'BUSINESS_API_PENDING',
   'SPECIALTY_SUGGESTION_NOT_FOUND',
   'SPECIALTY_SUGGESTION_NOT_IN_CATALOG',
   'SPECIALTY_SUGGESTION_ALREADY_REVIEWED',
@@ -113,9 +112,7 @@ function suggestion(row: Record<string, unknown>, pendingEmail: boolean) {
 export function suggestionsRouter(connection?: BusinessConnection) {
   const router = Router();
   if (!connection) {
-    router.use((_req, res) =>
-      res.status(503).json({ code: 'BUSINESS_API_PENDING' }),
-    );
+    router.use((_req, res) => res.sendStatus(503));
     return router;
   }
   const handle = (req: Request, res: Response) => {

@@ -13,7 +13,7 @@
           Dossiers à traiter
         </BaseTitle>
         <button
-          v-if="!queueError && !pendingSetup"
+          v-if="!queueError"
           type="button"
           class="admin-action inline-flex items-center gap-epolia-xs"
           :disabled="loadingQueue"
@@ -25,20 +25,14 @@
       </header>
 
       <p class="text-epolia-text-secondary">
-        Seuls les justificatifs déposés depuis moins de 30 jours, contrôlés par l’antivirus et en
-        attente de décision peuvent apparaître ici.
+        Seuls les justificatifs déposés depuis moins de 30 jours et en attente de décision peuvent
+        apparaître ici.
       </p>
       <div role="status" class="grid gap-epolia-xs">
         <p v-if="notice" class="rounded-epolia bg-epolia-secondary-hover p-epolia-sm">
           {{ notice }}
         </p>
-        <p
-          v-if="pendingSetup"
-          class="rounded-epolia border border-epolia-border bg-epolia-surface p-epolia-md"
-        >
-          Le traitement des justificatifs n’est pas encore disponible.
-        </p>
-        <p v-else-if="loadingQueue" class="text-epolia-text-secondary">Chargement des dossiers…</p>
+        <p v-if="loadingQueue" class="text-epolia-text-secondary">Chargement des dossiers…</p>
         <p v-else-if="!queueError && !items.length && !cursor" class="text-epolia-text-secondary">
           Aucun dossier à traiter.
         </p>
@@ -351,7 +345,6 @@ const {
   datesInverted,
   canReject,
   accessDenied,
-  pendingSetup,
   retryDetail,
   queueError,
   retryCursor,

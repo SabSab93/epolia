@@ -84,7 +84,7 @@ test('only full members manage invitations, with a single outstanding link per a
     .post(team + '/' + id + '/renew')
     .set(sessionHeaders(admin))
     .expect(200);
-  await preview(created.token).expect(410);
+  await preview(created.token).expect(410, 'Gone');
   await preview(fresh.token).expect(200);
   await activate(fresh.token, {
     password: randomUUID(),
@@ -95,8 +95,8 @@ test('only full members manage invitations, with a single outstanding link per a
     where: { id: fresh.invitation.id },
     data: { expiresAt: new Date() },
   });
-  await preview(fresh.token).expect(410);
-  await activate(fresh.token, {}).expect(410);
+  await preview(fresh.token).expect(410, 'Gone');
+  await activate(fresh.token, {}).expect(410, 'Gone');
   const { body: renewed } = await api
     .post(team + '/' + fresh.invitation.id + '/renew')
     .set(sessionHeaders(admin))
@@ -132,7 +132,10 @@ for (const permission of ['MARKETING', 'FULL']) {
       let invalid = '000000';
       while (otp.validate({ token: invalid, window: 1 }) !== null)
         invalid = String(Number(invalid) + 1).padStart(6, '0');
-      await activate(token, { ...data, code: invalid }).expect(422);
+      await activate(token, { ...data, code: invalid }).expect(
+        422,
+        'Unprocessable Entity',
+      );
       await activate(token, { ...data, setup: 'tampered' }).expect(400);
       await activate(token, {
         ...data,

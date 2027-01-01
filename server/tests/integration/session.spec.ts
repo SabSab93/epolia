@@ -24,6 +24,12 @@ test('an internal password never grants access before the second factor', async 
     .post('/api/admin/login')
     .send({ email, password: 'public-only' })
     .expect(401);
+  await api
+    .post('/api/admin/login')
+    .set('Content-Type', 'application/json')
+    .send('{"private":"not for the response"')
+    .expect('Cache-Control', 'no-store')
+    .expect(400, 'Bad Request');
   const login = await api
     .post('/api/admin/login')
     .send({ email: email.toUpperCase(), password })

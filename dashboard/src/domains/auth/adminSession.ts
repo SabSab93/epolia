@@ -24,25 +24,29 @@ export function createAdminSession() {
   const message = ref('')
   let expirationTimer: number | undefined
   let pending: AbortController | undefined
-  const unavailable = 'Vérification des accès indisponible. Actualisez la page pour réessayer.'
+  const unavailable = 'Impossible de reprendre votre session. Actualisez la page.'
 
   function allows(permission: PermissionTypes) {
     return grants.value.includes('FULL') || grants.value.includes(permission)
   }
 
-  function revoke() {
-    void requestApi('/api/admin/session', AbortSignal.timeout(5000), { method: 'DELETE' }).catch(
-      () => {
-        if (!signedIn.value)
-          message.value = 'Déconnexion non confirmée. Vérifiez votre connexion et réessayez.'
-      },
-    )
+  async function revoke() {
+    try {
+      const result = await requestApi('/api/admin/session', AbortSignal.timeout(5000), {
+        method: 'DELETE',
+      })
+      if (result.status === 204) return
+    } catch {
+      // The server may still have an active session.
+    }
+    if (!signedIn.value)
+      message.value = 'Déconnexion non confirmée. Ne laissez pas cet appareil sans surveillance.'
   }
 
   function signOut(reason = '') {
     pending?.abort()
     window.clearTimeout(expirationTimer)
-    if (signedIn.value && !reason) revoke()
+    if (signedIn.value && !reason) void revoke()
     grants.value = []
     message.value = reason
     signedIn.value = false
@@ -85,9 +89,9 @@ export function createAdminSession() {
     await requestApi('/api/admin/verify', signal, { body: { challenge, code } })
     try {
       await loadProfile(signal)
-      if (signal.aborted) revoke()
+      if (signal.aborted) void revoke()
     } catch {
-      revoke()
+      void revoke()
       throw new Error('Unable to load session')
     }
   }

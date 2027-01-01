@@ -34,7 +34,7 @@ it('requires both steps and keeps only marketing links until logout', async () =
   expect(document.activeElement).toBe(app.get('input[name=code]').element)
   expect(app.find('input[type=password]').exists()).toBe(false)
   await submitCode(app, '000000')
-  expect(app.get('[role=alert]').text()).toContain('Code incorrect')
+  expect(app.get('[role=alert]').text()).toContain('Essayez le prochain code de votre application.')
   expect(app.find('nav').exists()).toBe(false)
   await submitCode(app)
   expect(links()).toEqual(['Accueil', 'Marketing'])
@@ -61,6 +61,63 @@ it('requires both steps and keeps only marketing links until logout', async () =
   app.unmount()
   await openPage()
   expect(app.get('h1').text()).toBe('Connexion administrateur')
+})
+
+it.each([
+  [401, 'Vérifiez votre adresse e-mail et votre mot de passe.'],
+  [429, 'Veuillez patienter avant de réessayer.'],
+] as const)(
+  'guides sign-in after %s and keeps the password field focused',
+  async (status, message) => {
+    const api = mockAdmin()
+    await openPage()
+    api.mockResolvedValueOnce(Response.json({ message: 'Internal detail' }, { status }))
+    await submitPassword(app)
+    expect(app.get('[role=alert]').text()).toBe(message)
+    expect(document.activeElement).toBe(app.get('input[type=password]').element)
+    await submitPassword(app)
+    expect(app.find('input[name=code]').exists()).toBe(true)
+  },
+)
+
+it('offers a refresh if the previous session cannot be loaded', async () => {
+  mockAdmin().mockResolvedValueOnce(new Response('Internal detail', { status: 503 }))
+  await openPage()
+  expect(app.get('[role=alert]').text()).toBe(
+    'Impossible de reprendre votre session. Actualisez la page.',
+  )
+  expect(app.find('nav').exists()).toBe(false)
+})
+
+it.each([503, 200])(
+  'warns when logout is not confirmed by the expected response (%s)',
+  async (status) => {
+    const api = mockAdmin()
+    await openPage()
+    await submitLogin(app)
+    api.mockResolvedValueOnce(new Response('Internal detail', { status }))
+    await app.get('nav button').trigger('click')
+    await flushPromises()
+    expect(app.find('nav').exists()).toBe(false)
+    expect(app.get('[role=alert]').text()).toBe(
+      'Déconnexion non confirmée. Ne laissez pas cet appareil sans surveillance.',
+    )
+  },
+)
+
+it('prioritizes an unconfirmed revocation if profile loading and cleanup both fail', async () => {
+  const api = mockAdmin()
+  await openPage()
+  await submitPassword(app)
+  api
+    .mockResolvedValueOnce(Response.json({}))
+    .mockRejectedValueOnce(new Error('Profile'))
+    .mockRejectedValueOnce(new Error('Logout'))
+  await submitCode(app)
+  expect(app.get('[role=alert]').text()).toBe(
+    'Déconnexion non confirmée. Ne laissez pas cet appareil sans surveillance.',
+  )
+  expect(app.find('nav').exists()).toBe(false)
 })
 
 it('returns to password entry and revokes an unusable session after verification', async () => {

@@ -66,6 +66,10 @@ function operation(req: Request, vercel: boolean) {
   }
 }
 
+function optionalText(value: unknown) {
+  return value === null || typeof value === 'string';
+}
+
 function reviewable(item: Record<string, unknown>) {
   const {
     id,
@@ -80,6 +84,11 @@ function reviewable(item: Record<string, unknown>) {
   if (
     status !== 'PENDING' ||
     scanStatus !== 'CLEAN' ||
+    !optionalText(firstName) ||
+    !optionalText(lastName) ||
+    !optionalText(validFrom) ||
+    !optionalText(validUntil) ||
+    typeof createdAt !== 'string' ||
     typeof id !== 'string' ||
     !uuid.test(id)
   )
@@ -104,7 +113,6 @@ const errors = new Set([
   'STUDENT_VERIFICATION_REVIEW_EXPIRED',
   'STUDENT_VERIFICATION_DATES_REQUIRED',
   'STUDENT_VERIFICATION_NOT_EXTENDED',
-  'STUDENT_DOCUMENT_SCAN_NOT_CLEAN',
 ]);
 
 function forwardRecord(
@@ -159,7 +167,12 @@ function forwardRecord(
         throw new Error('Unexpected record');
       if (!op.body) return res.json(reviewable(data));
       const { id, status, validFrom, validUntil } = data;
-      if (status !== req.body.status) throw new Error('Unexpected decision');
+      if (
+        status !== req.body.status ||
+        !optionalText(validFrom) ||
+        !optionalText(validUntil)
+      )
+        throw new Error('Unexpected decision');
       return res.json({ id, status, validFrom, validUntil });
     },
   );
@@ -168,9 +181,7 @@ function forwardRecord(
 export function recordsRouter(connection?: BusinessConnection) {
   const router = Router();
   if (!connection) {
-    router.use((_req, res) =>
-      res.status(503).json({ code: 'BUSINESS_API_PENDING' }),
-    );
+    router.use((_req, res) => res.sendStatus(503));
     return router;
   }
   const handle = (req: Request, res: Response) =>

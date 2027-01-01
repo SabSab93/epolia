@@ -131,7 +131,10 @@ it('strips the fragment, handles an invalid code and submits credentials only', 
       code,
       setup: 'opaque',
     })
-    if (attempts === 1) expect(app.text()).toContain('Code incorrect')
+    if (attempts === 1) {
+      expect(app.get('[role=alert]').text()).toBe('Essayez le prochain code de votre application.')
+      expect(document.activeElement).toBe(app.get('input[name=code]').element)
+    }
   }
   expect(app.text()).toContain('Votre compte est actif')
   expect(app.html()).not.toContain('A'.repeat(32))
@@ -139,14 +142,40 @@ it('strips the fragment, handles an invalid code and submits credentials only', 
 })
 
 it.each([
-  ['', 'incomplet'],
-  ['#' + token, 'expiré'],
+  ['', 'Rouvrez le lien complet reçu dans votre invitation.'],
+  [
+    '#' + token,
+    'Ce lien ne permet pas de continuer. Demandez une nouvelle invitation si nécessaire.',
+  ],
 ])('denies activation for a missing or expired link %s', async (hash, message) => {
   const api = mockAdmin(() => new Response(null, { status: 410 }))
   await openPage(invitationPath + hash)
   expect(app.text()).toContain(message)
   expect(app.find('input').exists()).toBe(false)
   expect(api).toHaveBeenCalledTimes(hash ? 1 : 0)
+})
+
+it('offers a retry without revealing the reason for an invitation delay', async () => {
+  mockAdmin(() => new Response('Internal detail', { status: 429 }))
+  await openPage(invitationPath + '#' + token)
+  expect(app.get('[role=alert]').text()).toBe('Veuillez patienter avant de réessayer.')
+  expect(app.text()).toContain('Réessayer')
+})
+
+it('offers a list refresh for a team invitation that is no longer available', async () => {
+  mockAdmin((url, options) => {
+    if (url === '/api/admin/team') return Response.json({ accounts: [] })
+    if (url === endpoint && options.method === 'GET')
+      return Response.json({ invitations: [invite] })
+    if (url === endpoint + '/first/renew') return new Response('Internal detail', { status: 410 })
+  })
+  await openPage('/administration/equipe')
+  await submitLogin(app)
+  await click('Invitations')
+  await click('Renouveler le lien')
+  await click('Générer le lien')
+  expect(app.text()).toContain('Cette invitation n’est plus disponible. Actualisez la liste.')
+  expect(app.text()).not.toContain('Internal detail')
 })
 
 it('hides invitation management from Marketing users', async () => {
