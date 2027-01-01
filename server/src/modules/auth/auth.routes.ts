@@ -25,14 +25,19 @@ export function authRouter(db: PrismaClient, key: Buffer) {
     if (
       typeof email !== 'string' ||
       email.length > 254 ||
+      /[\p{Cc}\p{Cs}]/u.test(email) ||
       typeof password !== 'string' ||
       password.length > 128 ||
       !password
     ) {
       return res.sendStatus(400);
     }
+    const address = email.trim().toLowerCase();
+    if (address.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
+      return res.sendStatus(400);
+    }
     const account = await db.account.findUnique({
-      where: { email: email.trim().toLowerCase() },
+      where: { email: address },
       select: { id: true, active: true, passwordHash: true },
     });
     const valid = await verifyPassword(password, account?.passwordHash);
