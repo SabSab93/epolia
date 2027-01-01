@@ -155,6 +155,7 @@ export function useStudentVerifications(session: AdminSessionTypes) {
 
   async function loadQueue(after?: string) {
     if (!session.signedIn.value || loadingQueue.value || accessDenied.value) return
+    const retrying = !!queueError.value
     loadingQueue.value = true
     queueError.value = ''
     try {
@@ -174,11 +175,12 @@ export function useStudentVerifications(session: AdminSessionTypes) {
       cursor.value = page.nextCursor
       retryCursor.value = undefined
       if (firstNew) focus('verification-open-' + firstNew.id)
+      else if (retrying) focus('verification-queue-heading')
     } catch (error) {
       if (signal.aborted || handleAccessError(error)) return
       retryCursor.value = after
       queueError.value = 'Impossible de charger les dossiers. Réessayez dans quelques instants.'
-      if (after) focus('verification-retry')
+      if (after || retrying) focus('verification-retry')
     } finally {
       if (!signal.aborted) loadingQueue.value = false
     }

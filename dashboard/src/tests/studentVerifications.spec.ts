@@ -175,8 +175,20 @@ describe('Dossiers étudiants à traiter', () => {
       'Impossible de charger les dossiers. Réessayez dans quelques instants.',
     )
     expect(page.text()).not.toContain('Aucun dossier')
-    expect(button(page, 'Réessayer')).toBeDefined()
+    expect(document.activeElement).toBe(button(page, 'Réessayer')!.element)
     expect(button(page, 'Actualiser')).toBeUndefined()
+  })
+
+  it('returns focus to the list after a successful retry', async () => {
+    let unavailable = true
+    mockApi(() => (unavailable ? new Response(null, { status: 503 }) : list(clean)))
+    const page = await openPage()
+    await logIn(page)
+    unavailable = false
+    await button(page, 'Réessayer')!.trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(page.get('#verification-queue-heading').element)
+    expect(page.find('#verification-retry').exists()).toBe(false)
   })
 
   it('checks the record again without resubmitting a decision after a lost response', async () => {

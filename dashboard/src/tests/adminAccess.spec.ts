@@ -80,6 +80,37 @@ it.each([
   },
 )
 
+it('keeps the session warning during navigation until the next successful read', async () => {
+  const api = mockAdmin(undefined, ['MARKETING'])
+  const router = await openPage()
+  await submitLogin(app)
+  api.mockResolvedValueOnce(new Response('Internal detail', { status: 503 }))
+  await router.push('/marketing')
+  await flushPromises()
+  const message = 'Impossible de reprendre votre session. Actualisez la page.'
+  expect(app.get('main [aria-live="polite"]').text()).toBe(message)
+  expect(app.text().split(message)).toHaveLength(2)
+  await router.push('/')
+  await flushPromises()
+  expect(app.text()).not.toContain(message)
+})
+
+it('preserves the logout warning after returning to an invitation through browser history', async () => {
+  const api = mockAdmin(undefined, ['MARKETING'])
+  const router = await openPage('/administration/invitation')
+  await router.push('/administration/connexion')
+  await submitLogin(app)
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/administration/invitation'))
+  api.mockRejectedValueOnce(new Error('Internal detail'))
+  await app.get('nav button').trigger('click')
+  await flushPromises()
+  const warning = 'Déconnexion non confirmée. Ne laissez pas cet appareil sans surveillance.'
+  expect(app.get('main [aria-live="polite"]').text()).toBe(warning)
+  expect(app.text().split(warning)).toHaveLength(2)
+  expect(app.find('nav').exists()).toBe(false)
+})
+
 it('offers a refresh if the previous session cannot be loaded', async () => {
   mockAdmin().mockResolvedValueOnce(new Response('Internal detail', { status: 503 }))
   await openPage()
