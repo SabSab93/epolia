@@ -18,6 +18,13 @@ test('an internal password never grants access before the second factor', async 
     where: { email },
     data: { passwordHash: await hashPassword(password) },
   });
+  const sessions = await owner.session.count();
+  await api
+    .post('/api/admin/login')
+    .send({ email: email + '\0', password })
+    .expect('Cache-Control', 'no-store')
+    .expect(400, 'Bad Request');
+  assert.equal(await owner.session.count(), sessions);
   await api.post('/api/admin/register').send({ email, password }).expect(404);
   await api.post('/api/auth/login').send({ email, password }).expect(404);
   await api
@@ -32,7 +39,7 @@ test('an internal password never grants access before the second factor', async 
     .expect(400, 'Bad Request');
   const login = await api
     .post('/api/admin/login')
-    .send({ email: email.toUpperCase(), password })
+    .send({ email: '  ' + email.toUpperCase() + '  ', password })
     .expect(202);
   assert.deepEqual(Object.keys(login.body).sort(), ['challenge', 'expiresAt']);
   await api
