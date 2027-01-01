@@ -140,6 +140,13 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
     const path = to.matched[0]?.path
     if (path === administration.path && to.hash === '#equipe')
       return { path: team.path, replace: true }
+    if (
+      session.signedIn.value &&
+      !to.redirectedFrom &&
+      from.path !== adminLoginPath &&
+      path !== adminLoginPath
+    )
+      session.message.value = ''
     if (path === invitationPath) return true
     if (
       !checkedSession ||
@@ -150,7 +157,6 @@ export function createAdminRouter(history: RouterHistory = createWebHistory()) {
     }
     if (path === adminLoginPath) return session.signedIn.value ? home.path : true
     if (!session.signedIn.value) return { path: adminLoginPath, query: { redirect: to.fullPath } }
-    if (!to.redirectedFrom && from.path !== adminLoginPath) session.message.value = ''
     if (!path || !canVisit(session, path)) {
       session.message.value = 'Vous n’avez pas accès à cette rubrique.'
       return { path: home.path, replace: true }

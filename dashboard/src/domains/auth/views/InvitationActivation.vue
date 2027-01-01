@@ -89,7 +89,7 @@
           />
         </label>
         <p v-if="invalidCode" id="invalid-code" role="alert" class="admin-error">
-          Code incorrect. Essayez le prochain code de cette entrée.
+          Essayez le prochain code de votre application.
         </p>
         <p v-if="feedback" role="alert" class="admin-error">{{ feedback }}</p>
         <button type="submit" class="admin-action admin-action-primary w-fit" :disabled="busy">

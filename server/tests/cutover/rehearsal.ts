@@ -220,12 +220,12 @@ test('rehearse a separate internal identity, cutover, suspension and recovery', 
   }
   await admin.patch(pending.path).set(member.auth).send(decision).expect(403);
   await candidate.stop();
-  await admin.get(queue).set(operator.auth).expect(503, { code: 'BUSINESS_API_UNAVAILABLE' });
+  await admin.get(queue).set(operator.auth).expect(503, 'Service Unavailable');
   const suspended = await startBack({});
   t.after(suspended.stop);
   const safe = request(createApp(db, key));
   await checkRevocation(safe, suspended.reviewers);
-  await safe.get(queue).set(operator.auth).expect(503, { code: 'BUSINESS_API_PENDING' });
+  await safe.get(queue).set(operator.auth).expect(503, 'Service Unavailable');
   await safe.patch(pending.path).set(operator.auth).send(decision).expect(503);
   await safe.patch(pending.path).set(member.auth).send(decision).expect(403);
   await checkStudent(suspended.api);

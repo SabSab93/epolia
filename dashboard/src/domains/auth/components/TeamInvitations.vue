@@ -55,9 +55,9 @@
     >
       <p v-if="local" class="admin-error">
         Un lien créé ici fonctionne uniquement sur cet ordinateur. Pour inviter une autre personne,
-        ouvrez la DEV hébergée.
+        ouvrez l’Admin en ligne.
       </p>
-      <p v-else>En DEV, vérifiez d’abord que la personne peut ouvrir le site protégé par Vercel.</p>
+      <p v-else>Vérifiez d’abord que la personne peut ouvrir la page de connexion de l’Admin.</p>
       <div class="grid gap-epolia-sm sm:grid-cols-2">
         <label class="grid min-w-0 gap-epolia-xs font-semibold"
           >Prénom

@@ -120,7 +120,7 @@ export function useTeamInvitations(session: AdminSessionTypes) {
         await session.refresh()
       } else if (failure instanceof ApiError && failure.status === 410) {
         reset()
-        error.value = 'Cette invitation a déjà été utilisée ou remplacée. Actualisez la liste.'
+        error.value = 'Cette invitation n’est plus disponible. Actualisez la liste.'
       } else if (failure instanceof ApiError && failure.status === 409) {
         error.value =
           failure.code === 'ACCOUNT_EXISTS'

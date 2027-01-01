@@ -166,6 +166,22 @@ describe('Modération des demandes de prestations', () => {
     await readQueue()
   })
 
+  it('offers the same guidance for an unavailable queue without displaying the response', async () => {
+    mockAdmin((url) => {
+      if (url === queuePath)
+        return Response.json(
+          { code: 'BUSINESS_API_PENDING', message: 'Internal detail' },
+          { status: 503 },
+        )
+    })
+    const page = await openPage()
+    await logInToModeration(page)
+    expect(page.get('[role=alert]').text()).toBe(
+      'Les demandes ne sont pas disponibles pour le moment.',
+    )
+    expect(page.text()).not.toContain('Internal detail')
+  })
+
   it('distinguishes an unavailable catalog from a missing match', async () => {
     mockAdmin((url) => {
       if (url === queuePath) return Response.json([request])
@@ -355,7 +371,9 @@ describe('Modération des demandes de prestations', () => {
     await page.get('form').trigger('submit')
     await flushPromises()
 
-    expect(page.get('[role="alert"]').text()).toContain('Les demandes n’ont pas pu être chargées')
+    expect(page.get('[role="alert"]').text()).toContain(
+      'Les demandes ne sont pas disponibles pour le moment.',
+    )
     expect(page.get('li [role="alert"]').text()).toContain('La demande a changé')
     expect(page.get<HTMLTextAreaElement>('textarea').element.value).toBe('Motif fictif')
   })

@@ -17,6 +17,7 @@ export function authRouter(db: PrismaClient, key: Buffer) {
     limit: 10,
     standardHeaders: true,
     legacyHeaders: false,
+    handler: (_req, res) => res.sendStatus(429),
   });
 
   router.post('/login', limit, async (req, res) => {

@@ -202,8 +202,30 @@ test('delegates only authorized records actions and filters business responses',
   await api
     .get(queue + '&after=' + id)
     .set(auth)
-    .expect(503, { code: 'BUSINESS_API_UNAVAILABLE' });
+    .expect(503, 'Service Unavailable');
   assert.equal(calls.length, 8);
+  await request(createApp(db, randomBytes(32)))
+    .get(queue)
+    .set(auth)
+    .expect(503, 'Service Unavailable');
+  fetchMock.mock.mockImplementationOnce(async () =>
+    Response.json({
+      items: [{ ...row, firstName: { detail: 'private' } }],
+      nextCursor: null,
+    }),
+  );
+  await api.get(queue).set(auth).expect(503, 'Service Unavailable');
+  fetchMock.mock.mockImplementationOnce(async () =>
+    Response.json(
+      { code: 'STUDENT_DOCUMENT_SCAN_NOT_CLEAN', detail: 'private' },
+      { status: 409 },
+    ),
+  );
+  await api
+    .patch(path + '/review')
+    .set(auth)
+    .send(approval)
+    .expect(409, 'Conflict');
   await owner.grant.deleteMany({ where: grant });
   await api
     .patch(path + '/review')
@@ -219,5 +241,5 @@ test('delegates only authorized records actions and filters business responses',
     data: { active: false },
   });
   await api.get(queue).set(auth).expect(401);
-  assert.equal(fetchMock.mock.callCount(), 9);
+  assert.equal(fetchMock.mock.callCount(), 11);
 });

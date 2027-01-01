@@ -8,9 +8,8 @@ export function useAdminAccess() {
   const session = route.meta.session!
   const { signedIn, message } = session
   const path = computed(() => route.matched[0]?.path ?? '')
-  const isPublicPage = computed(
-    () => path.value === adminLoginPath || path.value === invitationPath,
-  )
+  const isLogin = computed(() => path.value === adminLoginPath)
+  const isPublicPage = computed(() => isLogin.value || path.value === invitationPath)
   const allowed = computed(() => canVisit(session, path.value))
   watch([signedIn, allowed], () => {
     if (isPublicPage.value) return
@@ -26,5 +25,5 @@ export function useAdminAccess() {
   }
   onMounted(() => document.addEventListener('visibilitychange', checkSession))
   onBeforeUnmount(() => document.removeEventListener('visibilitychange', checkSession))
-  return { session, signedIn, message, isPublicPage, allowed }
+  return { session, signedIn, message, isLogin, isPublicPage, allowed }
 }

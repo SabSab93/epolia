@@ -158,7 +158,7 @@ describe('Dossiers étudiants à traiter', () => {
     expect(times[1]?.text()).toContain('12:00')
   })
 
-  it('only offers a retry for a temporary outage', async () => {
+  it('offers the same retry for equivalent service failures', async () => {
     let pending = false
     mockApi(() =>
       Response.json(
@@ -171,10 +171,24 @@ describe('Dossiers étudiants à traiter', () => {
     pending = true
     await button(page, 'Réessayer')!.trigger('click')
     await flushPromises()
-    expect(page.text()).toContain('n’est pas encore disponible')
+    expect(page.get('[role=alert]').text()).toContain(
+      'Impossible de charger les dossiers. Réessayez dans quelques instants.',
+    )
     expect(page.text()).not.toContain('Aucun dossier')
-    expect(button(page, 'Réessayer')).toBeUndefined()
+    expect(document.activeElement).toBe(button(page, 'Réessayer')!.element)
     expect(button(page, 'Actualiser')).toBeUndefined()
+  })
+
+  it('returns focus to the list after a successful retry', async () => {
+    let unavailable = true
+    mockApi(() => (unavailable ? new Response(null, { status: 503 }) : list(clean)))
+    const page = await openPage()
+    await logIn(page)
+    unavailable = false
+    await button(page, 'Réessayer')!.trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(page.get('#verification-queue-heading').element)
+    expect(page.find('#verification-retry').exists()).toBe(false)
   })
 
   it('checks the record again without resubmitting a decision after a lost response', async () => {
@@ -392,7 +406,7 @@ describe('Dossiers étudiants à traiter', () => {
       'STUDENT_VERIFICATION_ALREADY_REVIEWED',
       'Ce dossier a déjà été traité. Votre décision n’a pas été enregistrée.',
     ],
-    ['/review', 409, 'STUDENT_DOCUMENT_SCAN_NOT_CLEAN', 'résultat antivirus ne permet plus'],
+    ['/review', 409, 'STUDENT_DOCUMENT_SCAN_NOT_CLEAN', 'Le dossier a changé'],
     ['/review', 409, 'STUDENT_VERIFICATION_REVIEW_EXPIRED', 'Le délai d’examen est terminé.'],
   ])(
     'retire les actions et actualise la file après un conflit sur %s',
@@ -441,11 +455,13 @@ it('retries the next page without dropping prior students or duplicating the cur
   expect(document.activeElement).toBe(page.get('#verification-open-' + second.id).element)
 })
 
-it('explains server authorization failures without presenting an empty queue', async () => {
+it('offers a retry without revealing an upstream refusal or presenting an empty queue', async () => {
   mockApi(() => Response.json({ code: 'BUSINESS_API_ACCESS_DENIED' }, { status: 503 }))
   const page = await openPage()
   await logIn(page)
-  expect(page.get('[role=alert]').text()).toContain('refuse la connexion')
+  expect(page.get('[role=alert]').text()).toContain(
+    'Impossible de charger les dossiers. Réessayez dans quelques instants.',
+  )
   expect(page.text()).not.toContain('Aucun dossier à traiter')
 })
 

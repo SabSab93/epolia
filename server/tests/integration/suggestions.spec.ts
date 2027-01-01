@@ -157,11 +157,14 @@ test('forwards only permitted moderation operations and protects private fields'
     .set(auth)
     .send(body)
     .expect(409, { code: 'SPECIALTY_SUGGESTION_ALREADY_REVIEWED' });
-  response = () => Response.json({}, { status: 401 });
-  await api
-    .get(base)
-    .set(auth)
-    .expect(503, { code: 'BUSINESS_API_ACCESS_DENIED' });
+  response = () =>
+    Response.json(
+      { code: 'BUSINESS_API_PENDING', detail: 'private' },
+      { status: 503 },
+    );
+  await api.get(base).set(auth).expect(503, 'Service Unavailable');
+  response = () => Response.json({ detail: 'private' }, { status: 401 });
+  await api.get(base).set(auth).expect(503, 'Service Unavailable');
   response = () =>
     Response.json([{ ...row, description: { nested: 'invalid' } }]);
   await api.get(base).set(auth).expect(503);
@@ -173,7 +176,7 @@ test('forwards only permitted moderation operations and protects private fields'
     .post(decision)
     .set(auth)
     .send(body)
-    .expect(503, { code: 'BUSINESS_API_UNAVAILABLE' });
+    .expect(503, 'Service Unavailable');
   await owner.grant.deleteMany({
     where: { accountId: account.id, permission: 'SERVICES' },
   });
